@@ -17,6 +17,7 @@ export type KeyAction =
   | { kind: "camera" }
   | { kind: "theme" }
   | { kind: "record" }
+  | { kind: "video" }
   | null;
 
 /** Pure key -> action mapping (unit tested). */
@@ -73,6 +74,9 @@ export function mapKey(e: { key: string; shiftKey: boolean }, step: string, now:
       return { kind: "theme" };
     case "S":
       return e.shiftKey ? { kind: "record" } : null;
+    case "v":
+    case "V":
+      return { kind: "video" };
     default:
       return null;
   }
@@ -105,6 +109,9 @@ export function installKeyboard(): () => void {
         break;
       case "reset":
         s.reset();
+        break;
+      case "video":
+        useStore.setState({ videoView: !s.videoView });
         break;
       case "toggle":
         s.toggle(a.what);

@@ -74,6 +74,47 @@ def router(state) -> APIRouter:
         return Response(pack_cmesh(V, F, {"estimated": est}, kind="skin", id=f"{scan_id}_{part}"),
                         media_type="application/octet-stream")
 
+    @r.get("/scans/{scan_id}/video")
+    def video(scan_id: str, max_frames: int = Query(240, ge=10, le=600)):
+        """The recording's colour frames with each frame's camera pose in ArmFrame (mm), so the
+        splint can be drawn onto the real video. Camera axes are ARKit's: x right, y up, z back."""
+        from castless.core.scanio import ScanReader, frames_root
+
+        folder = folder_or_404(scan_id)
+        try:
+            ctx = state.context(scan_id)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(409, f"scan not processed: {e}")
+        reader = ScanReader(folder)
+        rgb_dir = frames_root(folder) / "frames/rgb"
+        have = [i for i in range(len(reader)) if (rgb_dir / f"{i:06d}.jpg").exists()]
+        if not have:
+            raise HTTPException(404, "this recording has no colour video")
+        step = max(1, int(np.ceil(len(have) / max_frames)))
+        pick = have[::step]
+        T_arm_world = np.linalg.inv(np.asarray(ctx.T_world_arm, float))  # world mm -> arm mm
+        frames = []
+        for i in pick:
+            T = np.array(reader.T_wc[i], float)
+            T[:3, 3] *= 1000.0  # metres -> mm
+            frames.append({"i": int(i), "T": (T_arm_world @ T).reshape(-1).round(5).tolist()})
+        # a smooth loop: the frames are already thinned to <= max_frames, play them at 15 fps
+        return {"wh": list(reader.meta.rgb_wh), "K": np.asarray(reader.meta.K_rgb).tolist(),
+                "fps": 15.0, "frames": frames}
+
+    @r.get("/scans/{scan_id}/rgb/{i}.jpg")
+    def rgb_frame(scan_id: str, i: int):
+        from fastapi.responses import FileResponse
+
+        from castless.core.scanio import frames_root
+
+        if i < 0 or i > 100_000:
+            raise HTTPException(404, "no such frame")
+        p = frames_root(folder_or_404(scan_id)) / f"frames/rgb/{i:06d}.jpg"
+        if not p.exists():
+            raise HTTPException(404, "no such frame")
+        return FileResponse(p, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+
     @r.get("/scans/{scan_id}/quality")
     def quality(scan_id: str):
         """Plain scan-quality checks, each with a fix (sides covered, length, distance, hand, thumb)."""

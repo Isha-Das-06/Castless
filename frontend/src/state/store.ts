@@ -69,6 +69,7 @@ export interface AppState {
   cameraPreset: number;
   rescanView: "old" | "new";
   scanPart: "top" | "bottom" | "total";
+  videoView: boolean; // side by side: the recording with the splint on the arm, and the 3D splint
   designBusy: "idle" | "draft" | "final";
   designUpdatedAt: number; // ms timestamp of the last splint update shown
   morphT: number;
@@ -131,6 +132,7 @@ const initial = () => ({
   toasts: [],
   rescanView: "old" as "old" | "new",
   scanPart: "total" as "top" | "bottom" | "total",
+  videoView: false,
   designBusy: "idle" as "idle" | "draft" | "final",
   designUpdatedAt: 0,
   morphT: 1,

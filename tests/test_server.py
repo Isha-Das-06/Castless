@@ -94,6 +94,11 @@ def test_full_replay_scan_to_design(server):
         bottom = unpack_cmesh(c.get(f"/api/scans/{scan_id}/parts.cmesh?part=bottom").content)
         top = unpack_cmesh(c.get(f"/api/scans/{scan_id}/parts.cmesh?part=top").content)
         assert bottom.attrs["estimated"].max() == 1 and top.attrs["estimated"].max() == 0
+        # the recording with a camera pose per frame, for drawing the splint onto the video
+        vid = c.get(f"/api/scans/{scan_id}/video").json()
+        assert len(vid["frames"]) > 10 and len(vid["frames"][0]["T"]) == 16 and len(vid["K"]) == 3
+        assert c.get(f"/api/scans/{scan_id}/rgb/{vid['frames'][0]['i']}.jpg").content[:2] == b"\xff\xd8"
+        assert c.get(f"/api/scans/{scan_id}/rgb/99999.jpg").status_code == 404
         q = {ch["id"]: ch for ch in c.get(f"/api/scans/{scan_id}/quality").json()["checks"]}
         assert {"sides", "length"} <= set(q) and all(ch["tip"] for ch in q.values())
         under = c.get(f"/api/scans/{scan_id}/underside").json()

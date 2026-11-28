@@ -6,6 +6,7 @@ import { Engine } from "../scene/Engine";
 import { probe as probeAt, type Probe } from "../scene/raycast";
 import { useStore } from "../state/store";
 import { DesignBusyOverlay } from "../ui/DesignStatus";
+import { VideoOverlay } from "../ui/VideoOverlay";
 import { DebugOverlay, Progress, Toasts } from "../ui/Overlays";
 import { session, setMorphHook } from "./session";
 import type { StepId } from "./steps";
@@ -29,6 +30,7 @@ export let engineRef: Engine | null = null;
 
 const UNDER_STEPS = new Set<StepId>(["ready", "splint", "fit", "design"]);
 const PRINT_STEPS = new Set<StepId>(["splint", "fit", "design"]);
+const VIDEO_STEPS = new Set<StepId>(["splint", "fit", "design", "outputs"]);
 
 /** Where the camera looks from for each part of the arm (ArmFrame: +y up, +z to the elbow). */
 const PART_VIEW: Record<"top" | "bottom" | "total", [number, number, number]> = {
@@ -42,6 +44,9 @@ export function Viewport() {
   const [engine, setEngine] = useState<Engine | null>(null);
   const [probe, setProbe] = useState<Probe | null>(null);
   const step = useStore((s) => s.step);
+  const videoView = useStore((s) => s.videoView);
+  const canVideo = useStore((s) => s.transport === "ws" && !!s.scanA && s.scans[s.scanA]?.state === "ready" && !!s.design);
+  const split = videoView && canVideo && VIDEO_STEPS.has(step);
 
   useEffect(() => {
     if (!host.current) return;
@@ -197,10 +202,20 @@ export function Viewport() {
   }, [engine]);
 
   return (
-    <div className="viewport" ref={host} aria-label="3D view" style={{ cursor: step === "design" && useStore.getState().placing ? "crosshair" : undefined }}>
-      <div className="hud" aria-hidden>
+    <div className="viewport" aria-label="3D view" style={{ cursor: step === "design" && useStore.getState().placing ? "crosshair" : undefined }}>
+      <div className={`engine-host ${split ? "right" : ""}`} ref={host} />
+      {split && <VideoOverlay />}
+      <div className="hud" aria-hidden style={split ? { left: "calc(50% + 0.9em)" } : undefined}>
         <span>ArmFrame · mm</span>
       </div>
+      {canVideo && VIDEO_STEPS.has(step) && (
+        <button
+          className={`action secondary view-toggle ${split ? "on" : ""}`}
+          onClick={() => useStore.setState({ videoView: !videoView })}
+        >
+          {split ? "3D only" : "Show on my video"} <span className="kbd">V</span>
+        </button>
+      )}
       {step === "fit" && probe && probe.value != null && (
         <div className="probe">
           gap <b>{probe.value.toFixed(1)} mm</b>
