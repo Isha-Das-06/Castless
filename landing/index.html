@@ -60,6 +60,17 @@ nav.menu a:hover{background:#1c2027}
 /* engine */
 .engine h2,.fuse h2,.audience h2{font-weight:600;font-size:clamp(30px,3.6vw,48px);line-height:1.08;letter-spacing:-.025em;margin:0 0 .8em;max-width:24ch;text-wrap:balance}
 .shot{border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 60px -30px rgba(10,12,15,.35);background:var(--ink);position:relative}
+.vid video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--ink)}
+.play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:12px;border:0;border-radius:999px;background:var(--v);color:#fff;font:600 17px/1 var(--sans);padding:14px 24px 14px 16px;cursor:pointer;box-shadow:0 14px 40px -12px rgba(232,105,42,.8)}
+.play svg{width:28px;height:28px;background:#fff;color:var(--v);border-radius:50%;padding:6px}
+.play:hover{background:var(--vd)}
+.play:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.vid.playing .play{display:none}
+.pair{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:clamp(24px,3vw,40px);align-items:center}
+.facts{list-style:none;margin:0;padding:0;display:grid;gap:22px}
+.facts li{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:14px}
+.facts b{font-size:20px;letter-spacing:-.01em}
+.facts span{color:var(--muted)}
 .shot figcaption{position:absolute;left:16px;bottom:16px;background:rgba(10,12,15,.82);color:#fff;font-size:14px;padding:8px 12px;border-radius:6px;max-width:calc(100% - 32px)}
 /* sticky questions */
 .ask{position:relative;height:460vh;background:var(--paper)}
@@ -111,6 +122,8 @@ footer{background:var(--paper)}
 .strip{grid-template-columns:1fr}
 .made{border-left:0;padding-left:0}
 .cols{grid-template-columns:1fr}
+.pair{grid-template-columns:1fr}
+.play{font-size:15px;padding:10px 18px 10px 12px}
 .cols article+article{border-left:0;border-top:1px solid var(--line)}
 .ask .q{font-size:26px}
 .tag .t{font-size:13px}
@@ -132,7 +145,7 @@ footer{background:var(--paper)}
   </div>
 </header>
 <nav class="menu" id="menu" aria-label="Sections">
-  <a href="#engine">The engine</a>
+  <a href="#engine">Watch the demo</a>
   <a href="#ask">What it answers</a>
   <a href="#fuse">One arm model</a>
   <a href="#who">Who it is for</a>
@@ -158,10 +171,21 @@ footer{background:var(--paper)}
   <section class="band engine" id="engine">
     <div class="wrap">
       <h2>Our scan-to-splint engine turns one phone video into a splint you can print.</h2>
-      <figure class="shot" style="margin:0">
-        <img src="app.png" width="1920" height="1080" alt="The Castless workstation on its Rescan step: the phone video with the new splint drawn on the arm, the swelling map in 3D, and the volume change" loading="lazy">
-        <figcaption>The workstation, Rescan step: your video, the refit splint on it, and what changed.</figcaption>
+      <figure class="shot vid" style="margin:0">
+        <video id="demo" src="castless_explainer.mp4" poster="poster.jpg" preload="metadata" playsinline controls width="1280" height="720" aria-label="Castless explainer video, about two minutes, with captions"></video>
+        <button class="play" id="play" type="button" aria-label="Play the explainer video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg><span>Watch the demo · 1:53</span></button>
       </figure>
+      <div class="pair">
+        <figure class="shot" style="margin:0">
+          <img src="app.png" width="1920" height="1080" alt="The Castless workstation on its Rescan step: the phone video with the new splint drawn on the arm, the swelling map in 3D, and the volume change" loading="lazy">
+          <figcaption>The workstation, Rescan step: your video, the refit splint on it, and what changed.</figcaption>
+        </figure>
+        <ul class="facts">
+          <li><b>One sweep</b><span>An iPhone video of the forearm, elbow to knuckles.</span></li>
+          <li><b>One part</b><span>A vented splint that passes its print checks: watertight, one piece, walls thick enough.</span></li>
+          <li><b>One rescan</b><span>The same arm days later; the old splint is checked and a new one is built.</span></li>
+        </ul>
+      </div>
     </div>
   </section>
 
@@ -203,7 +227,7 @@ footer{background:var(--paper)}
       </div>
       <div class="cta">
         <a class="btn" href="https://claude.ai/artifact/KvrP7vDiX2r52hvnVNAkEs">See the pitch <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></a>
-        <a class="btn" href="#engine">How it works <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></a>
+        <a class="btn" href="#engine">Watch the demo <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></a>
         <a class="btn" href="#top">Back to the arm <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></a>
       </div>
       <p class="fine">Figures come from a demo scan, its splint, and a rescan taken over a sweater sleeve. Castless is a hackathon prototype, not a medical device.</p>
@@ -263,6 +287,13 @@ const TOOLS = ["Open3D", "three.js", "FastAPI", "MediaPipe", "trimesh", "Stray S
 const marq = TOOLS.concat(TOOLS).map((t) => `<span>${t}</span>`).join("");
 document.getElementById("marq").innerHTML = marq;
 document.getElementById("marq2").innerHTML = marq;
+
+// the play button starts the video and gets out of the way
+const vid = document.getElementById("demo");
+const vfig = vid.closest(".vid");
+document.getElementById("play").addEventListener("click", () => { vid.play().catch(() => undefined); });
+vid.addEventListener("play", () => vfig.classList.add("playing"));
+vid.addEventListener("pause", () => { if (vid.currentTime === 0) vfig.classList.remove("playing"); });
 
 // header colour follows the band under it
 const hdr = document.getElementById("hdr");
