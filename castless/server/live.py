@@ -145,6 +145,7 @@ class State:
         self.mode = mode
         self.recording: Optional[str] = None
         self.speed = 1.0
+        self.MAX_REPLAY_S = 15.0  # longest a replayed recording takes on screen
         self.session: Optional[T.SessionInfo] = None
         self.scans: dict[str, ScanEntry] = {}
         self.contexts: dict[str, object] = {}
@@ -317,8 +318,16 @@ class State:
                 if rec is None:
                     raise ValueError("no recording to replay")
                 create_replay_scan(folder, self.resolve_recording(rec), scan_id, label)
-                job = CaptureJob(self, entry, ReplaySource(folder, speed=self.speed if speed is None else speed,
-                                                           load_rgb=False), record=False)
+                sp = self.speed if speed is None else speed
+                if sp > 0:
+                    # a real phone recording can run over a minute: replay it in about MAX_REPLAY_S
+                    try:
+                        m = json.loads((self.resolve_recording(rec) / "meta.json").read_text())
+                        duration = float(m.get("frame_count", 0)) / max(float(m.get("fps", 30)), 1.0)
+                        sp = max(sp, duration / self.MAX_REPLAY_S)
+                    except (OSError, ValueError):
+                        pass
+                job = CaptureJob(self, entry, ReplaySource(folder, speed=sp, load_rgb=False), record=False)
             self.scans[scan_id] = entry
             self.capture = job
         job.start()

@@ -5,15 +5,17 @@ A Stray Scanner recording is a folder (zipped on the phone for upload) holding:
     rgb.mp4               colour video (1920x1440 on recent iPhones)
     depth/000000.png      uint16 depth in millimetres (256x192), one per frame
     confidence/000000.png uint8 0/1/2 (optional)
-    odometry.csv          timestamp, frame, x, y, z, qx, qy, qz, qw: camera-to-world, ARKit convention
+    odometry.csv          timestamp, frame, x, y, z, qx, qy, qz, qw: camera-to-world, OpenCV camera axes
     camera_matrix.csv     3x3 intrinsics of the RGB video
 
 The zip may wrap these in a top folder. Columns are matched by name, so spacing or extra columns
 do not matter. Colour is stored at 960 px wide; frames above 40 fps are halved (fusion integrates
 every second frame anyway).
 
-Hardware note: written to the published layout and verified against exports this module writes
-itself (tests); check one real export.
+Pose convention, checked on a real iPhone export: Stray's camera axes are OpenCV-style (x right,
+y down, z forward), unlike Record3D's ARKit ones (y up, z back). Read as ARKit, the frames smear into
+stacked copies (table inliers 27 %, a 42 cm tall "arm"); with the flip below they fuse cleanly
+(57 %, 7 cm). Scan folders always store ARKit camera-to-world, so the pose is converted on import.
 """
 from __future__ import annotations
 
@@ -36,6 +38,7 @@ MAX_CSV_BYTES = 20 * 1024 * 1024
 MAX_DEPTH_PX = 1_000_000
 MAX_RGB_PX = 10_000_000
 RGB_W = 960
+CV_TO_ARKIT = np.diag([1.0, -1.0, -1.0, 1.0])  # T_arkit = T_cv @ F (F is its own inverse)
 
 
 def _find(names: list[str], leaf: str) -> str | None:
@@ -137,7 +140,7 @@ def import_stray(zip_path: Path, folder: Path, scan_id: str, label: str | None =
                     conf = _png(z, cname) if cname in names else np.full((dh, dw), 2, np.uint8)
                     if conf.shape != (dh, dw):
                         conf = np.full((dh, dw), 2, np.uint8)
-                    T = quat_to_T(p["qx"], p["qy"], p["qz"], p["qw"], p["x"], p["y"], p["z"])
+                    T = quat_to_T(p["qx"], p["qy"], p["qz"], p["qw"], p["x"], p["y"], p["z"]) @ CV_TO_ARKIT
                     t = p["timestamp"] - t0
                     wr.add_frame(t, T, rgb, depth.astype(np.uint16), conf.astype(np.uint8))
                     wr.add_pose(t, T)
@@ -182,8 +185,9 @@ def write_stray(path: Path, reader, every: int = 1, fps: float = 60.0) -> None:
                 z.writestr(f"rec/depth/{k:06d}.png", png.tobytes())
                 ok, cpng = cv2.imencode(".png", f.conf.astype(np.uint8))
                 z.writestr(f"rec/confidence/{k:06d}.png", cpng.tobytes())
-                q = Rotation.from_matrix(f.T_wc[:3, :3]).as_quat()
-                x, y, zz = f.T_wc[:3, 3]
+                T_cv = f.T_wc @ CV_TO_ARKIT  # Stray stores OpenCV camera axes
+                q = Rotation.from_matrix(T_cv[:3, :3]).as_quat()
+                x, y, zz = T_cv[:3, 3]
                 rows.append(f"{k / fps:.6f}, {k}, {x:.6f}, {y:.6f}, {zz:.6f}, {q[0]:.8f}, {q[1]:.8f}, {q[2]:.8f}, {q[3]:.8f}")
                 k += 1
             vw.release()
