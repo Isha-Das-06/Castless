@@ -160,15 +160,23 @@ def unpack_cmesh(buf: bytes) -> CMesh:
 # -------------------------------------------------------------------------- GLB
 
 
+def decimate(V: np.ndarray, F: np.ndarray, max_faces: int) -> tuple[np.ndarray, np.ndarray]:
+    """Quadric decimation with Open3D (no extra native dependency)."""
+    import open3d as o3d
+
+    m = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(np.asarray(V, float)),
+                                  o3d.utility.Vector3iVector(np.asarray(F, np.int32)))
+    m = m.simplify_quadric_decimation(int(max_faces))
+    return np.asarray(m.vertices), np.asarray(m.triangles)
+
+
 def mesh_to_glb(V_mm: np.ndarray, F: np.ndarray, color=(237, 232, 223, 255), max_faces: int | None = None) -> bytes:
     """GLB in metres, Y-up. ArmFrame +y is dorsal (table normal) so it already is Y-up."""
     import trimesh
 
-    m = trimesh.Trimesh(np.asarray(V_mm, float) * 0.001, np.asarray(F), process=False)
-    if max_faces and len(m.faces) > max_faces:
-        try:
-            m = m.simplify_quadric_decimation(face_count=max_faces)
-        except Exception:  # decimation backend missing: ship full resolution
-            pass
+    V, F = np.asarray(V_mm, float) * 0.001, np.asarray(F)
+    if max_faces and len(F) > max_faces:
+        V, F = decimate(V, F, max_faces)
+    m = trimesh.Trimesh(V, F, process=False)
     m.visual = trimesh.visual.ColorVisuals(m, face_colors=np.tile(color, (len(m.faces), 1)))
     return m.export(file_type="glb")

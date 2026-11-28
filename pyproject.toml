@@ -23,6 +23,8 @@ dependencies = [
   "python-multipart>=0.0.9",
   "rtree>=1.2",
   "record3d>=1.4",
+  "lxml>=5",
+  "networkx>=3",
 ]
 
 [dependency-groups]
