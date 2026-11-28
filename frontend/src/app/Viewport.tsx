@@ -4,20 +4,22 @@ import { Engine } from "../scene/Engine";
 import type { Probe } from "../scene/raycast";
 import { useStore } from "../state/store";
 import { DebugOverlay, Progress, Toasts } from "../ui/Overlays";
-import { session } from "./session";
+import { session, setMorphHook } from "./session";
 import type { StepId } from "./steps";
 
 /** Which layers each step shows. */
-const VIS: Record<StepId, { points: boolean; arm: boolean; splint: boolean; old: boolean; pins: boolean }> = {
-  ready: { points: false, arm: true, splint: true, old: false, pins: false },
-  scan: { points: true, arm: false, splint: false, old: false, pins: false },
-  splint: { points: false, arm: true, splint: true, old: false, pins: true },
-  fit: { points: false, arm: true, splint: true, old: false, pins: false },
-  design: { points: false, arm: true, splint: true, old: false, pins: false },
-  rescan: { points: false, arm: true, splint: false, old: true, pins: false },
-  timeline: { points: false, arm: true, splint: false, old: false, pins: false },
-  ar: { points: false, arm: false, splint: true, old: false, pins: false },
-  outputs: { points: false, arm: false, splint: true, old: false, pins: false },
+type Vis = { points: boolean; arm: boolean; splint: boolean; old: boolean; pins: boolean; timeline: boolean; unroll: boolean };
+const V = (p: Partial<Vis>): Vis => ({ points: false, arm: false, splint: false, old: false, pins: false, timeline: false, unroll: false, ...p });
+const VIS: Record<StepId, Vis> = {
+  ready: V({ arm: true, splint: true }),
+  scan: V({ points: true }),
+  splint: V({ arm: true, splint: true, pins: true }),
+  fit: V({ arm: true, splint: true }),
+  design: V({ arm: true, splint: true }),
+  rescan: V({ arm: true, old: true }),
+  timeline: V({ timeline: true }),
+  ar: V({ splint: true }),
+  outputs: V({ splint: true }),
 };
 
 export let engineRef: Engine | null = null;
@@ -34,6 +36,7 @@ export function Viewport() {
     engineRef = e;
     setEngine(e);
     const off = session.points.on((f) => e.setPoints(f));
+    setMorphHook((t) => e.timeline.animateTo(t));
     return () => {
       off();
       e.dispose();
@@ -49,6 +52,10 @@ export function Viewport() {
     let grownFor: string | null = null;
     let lastPreset = -1;
     let lastOld: string | null = null;
+    let lastMorph: string | null = null;
+    let lastUnroll: string | null = null;
+    let lastSweep = false;
+    let lastView: string | null = null;
     const apply = () => {
       const s = useStore.getState();
       const scanId = s.step === "rescan" || s.step === "timeline" ? (s.scanB ?? s.scanA) : (s.scanA ?? s.scanB);
@@ -59,7 +66,32 @@ export function Viewport() {
         vis.old = s.rescanView === "old";
         vis.splint = s.rescanView === "new";
       }
-      engine.setVisible({ points: vis.points, arm: vis.arm && !!scan?.skinUrl, splint: vis.splint, old: vis.old });
+      const hasMorph = !!s.timeline?.morph_url;
+      if (s.step === "timeline" && !hasMorph) vis.arm = true;
+      if (s.step === "outputs") {
+        vis.splint = s.outputsView !== "unroll";
+        vis.unroll = s.outputsView === "unroll";
+      }
+      engine.setVisible({ points: vis.points, arm: vis.arm && !!scan?.skinUrl, splint: vis.splint, old: vis.old,
+        timeline: vis.timeline && hasMorph, unroll: vis.unroll });
+      const morphUrl = session.url(s.timeline?.morph_url);
+      if (morphUrl && morphUrl !== lastMorph) {
+        lastMorph = morphUrl;
+        void engine.loadMorph(morphUrl).then(() => engine.timeline.set(useStore.getState().morphT));
+      }
+      const unrollUrl = s.outputs ? session.url(`/api/designs/${s.outputs.design_id}/pattern.cmesh`) : null;
+      if (s.step === "outputs" && s.outputsView === "unroll" && unrollUrl) {
+        if (unrollUrl !== lastUnroll) {
+          lastUnroll = unrollUrl;
+          void engine.loadUnroll(unrollUrl).then(() => engine.unroll.animateTo(1));
+        } else if (lastView !== "unroll") engine.unroll.animateTo(1);
+      } else if (lastView === "unroll") engine.unroll.set(0);
+      const sweep = s.step === "outputs" && s.outputsView === "slicer";
+      if (sweep !== lastSweep) {
+        lastSweep = sweep;
+        engine.setSlicerSweep(sweep);
+      }
+      lastView = s.step === "outputs" ? s.outputsView : null;
       const armUrl = rescanHeat
         ? session.url(s.compare!.heat_url)
         : (() => {

@@ -25,6 +25,11 @@ def run_compare(state, ref_id: str, new_id_: str) -> T.CompareResultMsg:
     folder = session_dir(sid, state.root) / "compares" / cid
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "heat.cmesh").write_bytes(pack_cmesh(r.V_new_in_ref, r.F_new, {"dist_mm": r.dist_mm}, kind="heat", id=cid))
+    from castless.geometry.timeline import morph_deltas
+
+    delta = morph_deltas(a.skin_arm, trimesh.Trimesh(r.V_new_in_ref, r.F_new, process=False))
+    (folder / "morph.cmesh").write_bytes(pack_cmesh(a.skin_arm.vertices, a.skin_arm.faces, {"delta": delta},
+                                                    kind="morph", id=cid))
     params = state.last_params.get(ref_id, T.DesignParams())
     old = preview_design(a, params, "draft").mesh
     new_in_ref = trimesh.Trimesh(r.V_new_in_ref, r.F_new, process=False)
@@ -67,13 +72,28 @@ def router(state) -> APIRouter:
         state.hub.send(msg)
         return T.dump(msg)
 
+    @r.get("/sessions/{sid}/timeline")
+    def timeline(sid: str):
+        return T.dump(state.timeline_msg())
+
+    @r.get("/sessions/{sid}/morph.cmesh")
+    def morph(sid: str, to: str = ""):
+        if not T.is_safe_id(sid):
+            raise HTTPException(400, "bad id")
+        comps = sorted((session_dir(sid, state.root) / "compares").glob("*/comparison.json"))
+        for p in reversed(comps):
+            d = json.loads(p.read_text())
+            if not to or d["to"] == to:
+                return FileResponse(p.parent / "morph.cmesh", media_type="application/octet-stream")
+        raise HTTPException(404, "no comparison yet")
+
     @r.get("/compare/{cid}")
     def get(cid: str):
         return json.loads((compare_dir(cid) / "comparison.json").read_text())
 
     @r.get("/compare/{cid}/{name}.cmesh")
     def mesh(cid: str, name: str):
-        if name not in ("heat", "oldsplint_fit"):
+        if name not in ("heat", "oldsplint_fit", "morph"):
             raise HTTPException(404, "unknown mesh")
         f = compare_dir(cid) / f"{name}.cmesh"
         if not f.exists():

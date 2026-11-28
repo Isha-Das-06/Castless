@@ -67,6 +67,9 @@ export interface AppState {
   webcam: boolean;
   cameraPreset: number;
   rescanView: "old" | "new";
+  morphT: number;
+  arTier: number;
+  outputsView: "pattern" | "slicer" | "unroll";
   tapeCm: number | null;
   lastMsgAt: number;
   msgCount: number;
@@ -121,6 +124,9 @@ const initial = () => ({
   progress: null,
   toasts: [],
   rescanView: "old" as "old" | "new",
+  morphT: 1,
+  arTier: 1,
+  outputsView: "pattern" as "pattern" | "slicer" | "unroll",
   tapeCm: null as number | null,
   lastMsgAt: 0,
   msgCount: 0,

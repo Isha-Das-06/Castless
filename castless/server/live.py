@@ -352,7 +352,41 @@ class State:
                                                quality="draft", params=params))
 
     def after_compare(self, ref: str, new: str) -> None:
-        """Hook: the timeline (slice 7)."""
+        self.hub.send(self.timeline_msg())
+
+    def timeline_msg(self) -> T.TimelineMsg:
+        """Volume per ready scan of the session, trend and refit estimate."""
+        from castless.geometry.measure import slab_volume_ml
+        from castless.geometry.timeline import build_timeline
+
+        sess = self.ensure_session()
+        real = []
+        for meta_p in sorted((session_dir(sess.id, self.root) / "scans").glob("*/meta.json")):
+            folder = meta_p.parent
+            if not (folder / "derived/landmarks.json").exists():
+                continue
+            meta = json.loads(meta_p.read_text())
+            try:
+                ctx = self.context(folder.name)
+            except Exception:  # noqa: BLE001
+                continue
+            vol_p = folder / "derived/slab_volume.json"
+            if vol_p.exists():
+                vol = json.loads(vol_p.read_text())["ml"]
+            else:
+                vol = slab_volume_ml(ctx.skin_arm, ctx.table_y)
+                vol_p.write_text(json.dumps({"ml": vol}))
+            real.append((folder.name, meta.get("display_time") or meta["created_utc"], float(vol)))
+        tl = build_timeline(real)
+        morph = None
+        comps = sorted((session_dir(sess.id, self.root) / "compares").glob("*/morph.cmesh"))
+        if comps:
+            morph = f"/api/compare/{comps[-1].parent.name}/morph.cmesh"
+        return T.TimelineMsg(points=[T.TimelinePoint(scan_id=p["scan_id"], t=p["t"], vol_ml=p["vol_ml"],
+                                                     simulated=p["simulated"]) for p in tl.points],
+                             morph_url=morph,
+                             trend=T.Trend(ml_per_day=round(tl.ml_per_day, 2), threshold_ml=round(tl.threshold_ml, 1),
+                                           refit_in_days=None if tl.refit_in_days is None else round(tl.refit_in_days, 1)))
 
     def job_error(self, entry: ScanEntry, err: BaseException) -> None:
         msg = str(err)
@@ -418,7 +452,38 @@ class State:
     # ------------------------------------------------------------ hooks for later slices
 
     def on_outputs(self, design_id: str) -> None:
-        self.hub.send(T.ErrorMsg(code="E_BAD_REQUEST", message="outputs not available yet", recoverable=True))
+        """Flat pattern (PDF/DXF/SVG/JSON + unroll cmesh) and the print estimate for a final design."""
+        import trimesh as _tm
+
+        from castless.geometry.export import print_estimate, write_pattern_files
+        from castless.geometry.flatten import flat_pattern
+
+        try:
+            folder = self.design_folder(design_id)
+        except KeyError:
+            self.hub.send(T.ErrorMsg(code="E_BAD_REQUEST", message=f"unknown design {design_id}"))
+            return
+        job = f"out_{design_id}"
+        self.hub.send(T.JobProgressMsg(job_id=job, pct=5, label="Flattening the pattern"))
+        self.hub.send(T.PipelineStepMsg(job_id=job, step="export", state="start"))
+        t0 = time.perf_counter()
+        src = json.loads((folder / "source.json").read_text())
+        ctx = self.context(src["scan_id"])
+        params = T.DesignParams.model_validate(json.loads((folder / "params.json").read_text()))
+        fp = flat_pattern(ctx, params)
+        self.hub.send(T.JobProgressMsg(job_id=job, pct=60, label="Writing PDF / DXF / SVG"))
+        meta = write_pattern_files(folder, fp, design_id)
+        est = print_estimate(_tm.load(folder / "shell.stl"))
+        self.hub.send(T.JobProgressMsg(job_id=job, pct=100, label="Done"))
+        self.hub.send(T.PipelineStepMsg(job_id=job, step="export", state="done",
+                                        ms=round((time.perf_counter() - t0) * 1000, 1)))
+        if meta["warn"]:
+            self.hub.send(T.ErrorMsg(code="E_VALIDATION", message=f"pattern distortion p95 {fp.p95_pct:.1f} %",
+                                     recoverable=True, hint="Use the raw unwrap or reduce the arc"))
+        base = f"/api/designs/{design_id}"
+        self.hub.send(T.OutputsReadyMsg(design_id=design_id, pattern_svg_url=f"{base}/pattern.svg",
+                                        pdf_url=f"{base}/pattern.pdf", dxf_url=f"{base}/pattern.dxf",
+                                        distortion_p95_pct=round(fp.p95_pct, 2), slicer=est))
 
     def on_sticker_place(self, cmd: T.StickerPlaceCmd) -> None:
         st = T.Sticker(id=cmd.id, design=cmd.design, pos_mm=cmd.pos_mm, normal=cmd.normal,

@@ -177,3 +177,10 @@ describe("replay transport", () => {
     expect(t.resolveUrl("/api/x")).toBe("/api/x");
   });
 });
+
+describe("ar qr", () => {
+  it("escapes wifi payload specials", async () => {
+    const { wifiPayload } = await import("../src/steps/ArStep");
+    expect(wifiPayload("Cast;less", 'p:a"ss', "WPA")).toBe(String.raw`WIFI:T:WPA;S:Cast\;less;P:p\:a\"ss;;`);
+  });
+});

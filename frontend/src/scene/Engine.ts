@@ -1,3 +1,4 @@
+import gsap from "gsap";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
@@ -6,6 +7,7 @@ import type { PointFrame } from "../net/pointFrame";
 import type { LandmarkPoints } from "../net/protocol";
 import { ArmLayer } from "./ArmLayer";
 import { CameraRig } from "./cameraRig";
+import { MorphLayer } from "./morph";
 import type { HeatKind } from "./colormaps";
 import { PointCloudLayer } from "./PointCloudLayer";
 import { probe, type Probe } from "./raycast";
@@ -16,6 +18,8 @@ export interface LayerVisibility {
   arm: boolean;
   splint: boolean;
   old: boolean;
+  timeline: boolean;
+  unroll: boolean;
 }
 
 /**
@@ -32,6 +36,10 @@ export class Engine {
   readonly arm = new ArmLayer();
   readonly splint = new SplintLayer();
   readonly old = new SplintLayer();
+  readonly timeline = new MorphLayer();
+  readonly unroll = new MorphLayer();
+  readonly clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+  private sweep: gsap.core.Tween | null = null;
   private clock = new THREE.Clock();
   private raf = 0;
   private ro: ResizeObserver;
@@ -50,7 +58,9 @@ export class Engine {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.root.scale.setScalar(0.001);
     this.scene.add(this.root);
-    this.root.add(this.points.object, this.arm.object, this.splint.object, this.old.object);
+    this.root.add(this.points.object, this.arm.object, this.splint.object, this.old.object, this.timeline.object,
+      this.unroll.object);
+    this.renderer.localClippingEnabled = true;
     this.old.setWireframe(true);
     this.rig = new CameraRig(this.renderer.domElement);
     this.ro = new ResizeObserver(() => this.resize());
@@ -134,11 +144,57 @@ export class Engine {
     this.arm.setLandmarks(lm);
   }
 
+  async loadMorph(url: string): Promise<boolean> {
+    const cm = await this.fetch("morph", url);
+    if (!cm) return false;
+    this.timeline.setTimeline(cm);
+    return true;
+  }
+
+  async loadUnroll(url: string): Promise<boolean> {
+    const cm = await this.fetch("unroll", url);
+    if (!cm) return false;
+    this.unroll.setUnroll(cm);
+    return true;
+  }
+
+  /** Slicer view: a clip plane sweeps up through the splint like layers being printed. */
+  setSlicerSweep(on: boolean): void {
+    this.sweep?.kill();
+    this.sweep = null;
+    const m = this.splint.mesh;
+    const mat = m?.material as THREE.Material | undefined;
+    if (!m || !mat) return;
+    if (!on) {
+      mat.clippingPlanes = null;
+      mat.needsUpdate = true;
+      return;
+    }
+    const bb = m.geometry.boundingBox!;
+    mat.clippingPlanes = [this.clip];
+    mat.needsUpdate = true;
+    // plane in world metres: keep y <= h
+    const st = { h: bb.min.y * 0.001 };
+    this.clip.constant = st.h;
+    this.sweep = gsap.to(st, {
+      h: bb.max.y * 0.001 + 0.002,
+      duration: 4,
+      ease: "none",
+      repeat: -1,
+      repeatDelay: 0.8,
+      onUpdate: () => {
+        this.clip.constant = st.h;
+      },
+    });
+  }
+
   setVisible(v: Partial<LayerVisibility>): void {
     if (v.points !== undefined) this.points.object.visible = v.points;
     if (v.arm !== undefined) this.arm.object.visible = v.arm;
     if (v.splint !== undefined) this.splint.object.visible = v.splint;
     if (v.old !== undefined) this.old.object.visible = v.old;
+    if (v.timeline !== undefined) this.timeline.object.visible = v.timeline;
+    if (v.unroll !== undefined) this.unroll.object.visible = v.unroll;
   }
 
   frameArm(seconds = 0.8): void {

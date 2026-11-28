@@ -8,13 +8,3 @@ export function DesignStep() {
     </>
   );
 }
-
-export function TimelineStep() {
-  return <h2>Timeline</h2>;
-}
-export function ArStep() {
-  return <h2>AR</h2>;
-}
-export function OutputsStep() {
-  return <h2>Outputs</h2>;
-}

@@ -200,3 +200,33 @@ def test_rescan_compares_and_regenerates(server):
         assert c.get(f"/api/compare/{comp['cid']}").json()["to"] == comp["to"]
         link = json.loads((state.scan_folder(comp["to"]) / "link.json").read_text())
         assert link["frames_from"].replace("\\", "/").endswith("rec/scans/sleeve")
+
+
+def test_outputs_and_timeline(server):
+    c, state = server
+    with c.websocket_connect("/ws") as ws:
+        json.loads(ws.receive_text())
+        state.speed = 0
+        if state.reference_scan() is None:
+            ws.send_text(json.dumps({"v": 1, "type": "session.mode", "mode": "replay", "recording": "rec/bare"}))
+            ws.send_text(json.dumps({"v": 1, "type": "scan.start", "label": "A"}))
+            recv_until(ws, lambda d: d["type"] == "design.ready")
+        scan_id = state.reference_scan()
+        ws.send_text(json.dumps(T.dump(T.DesignPreviewCmd(req_id=900, scan_id=scan_id, quality="final",
+                                                          params=T.DesignParams()))))
+        texts, _ = recv_until(ws, lambda d: d["type"] == "design.ready" and d["req_id"] == 900, timeout=300)
+        did = texts[-1]["design_id"]
+        ws.send_text(json.dumps({"v": 1, "type": "outputs.request", "design_id": did}))
+        texts, _ = recv_until(ws, lambda d: d["type"] == "outputs.ready", timeout=300)
+        out = texts[-1]
+        assert any(t["type"] == "job.progress" for t in texts)
+        assert out["distortion_p95_pct"] < 3 and out["slicer"]["estimated"] is True and out["slicer"]["grams"] > 10
+        assert c.get(out["pdf_url"]).content[:4] == b"%PDF"
+        assert b"<svg" in c.get(out["pattern_svg_url"]).content
+        assert c.get(out["dxf_url"]).status_code == 200
+        assert c.get(f"/api/designs/{did}/pattern.cmesh").status_code == 200
+    tl = c.get(f"/api/sessions/{state.session.id}/timeline").json()
+    T.parse_server_message(tl)
+    assert len([p for p in tl["points"] if not p["simulated"]]) >= 1
+    net = c.get("/api/net").json()
+    assert "ips" in net and "wifi" in net

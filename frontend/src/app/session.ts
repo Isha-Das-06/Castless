@@ -152,6 +152,13 @@ class Session {
         break;
       case "outputs":
         if (s.finalDesign?.design_id) this.send({ type: "outputs.request", design_id: s.finalDesign.design_id });
+        else this.sliderRelease();
+        break;
+      case "ar":
+        if (!s.finalDesign) this.sliderRelease();
+        break;
+      case "timeline":
+        engineMorph(s.morphT > 0.5 ? 0 : 1);
         break;
       default:
         break;
@@ -160,3 +167,13 @@ class Session {
 }
 
 export const session = new Session();
+
+/** Timeline Space: animate the morph between scan A and scan B. */
+let morphHook: ((t: number) => void) | null = null;
+export function setMorphHook(fn: (t: number) => void): void {
+  morphHook = fn;
+}
+function engineMorph(t: number): void {
+  useStore.setState({ morphT: t });
+  morphHook?.(t);
+}

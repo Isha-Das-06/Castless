@@ -1,7 +1,7 @@
 """/api/designs and /api/previews"""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 from castless.core import types as T
@@ -17,7 +17,7 @@ MEDIA = {
     "svg": "image/svg+xml",
     "json": "application/json",
 }
-ALLOWED = {("shell", e) for e in ("cmesh", "glb", "stl", "3mf")} | {("pattern", e) for e in ("pdf", "dxf", "svg", "json")}
+ALLOWED = {("shell", e) for e in ("cmesh", "glb", "stl", "3mf")} | {("pattern", e) for e in ("pdf", "dxf", "svg", "json", "cmesh")}
 
 
 def router(state) -> APIRouter:
@@ -47,6 +47,35 @@ def router(state) -> APIRouter:
             out[name] = read_json(p) if p.exists() else None
         out["files"] = sorted(p.name for p in f.iterdir() if p.is_file())
         return out
+
+    @r.get("/net")
+    def net(request: Request):
+        """LAN addresses for the phone-AR QR code, and the travel router's wifi (from env)."""
+        import os
+        import socket
+
+        ips: list[str] = []
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("10.255.255.255", 1))  # no packet is sent; picks the outbound interface
+            ips.append(s.getsockname()[0])
+            s.close()
+        except OSError:
+            pass
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                if info[4][0] not in ips and not info[4][0].startswith("127."):
+                    ips.append(info[4][0])
+        except OSError:
+            pass
+        from castless import config
+
+        local = request.client is not None and request.client.host in ("127.0.0.1", "::1", "localhost", "testclient")
+        return {"ips": ips, "port": config.PORT,
+                "wifi": {"ssid": os.environ.get("CASTLESS_WIFI_SSID", ""),
+                         # only the presenter laptop's own browser gets the password (for the join QR)
+                         "password": os.environ.get("CASTLESS_WIFI_PASS", "") if local else "",
+                         "security": os.environ.get("CASTLESS_WIFI_SEC", "WPA")}}
 
     @r.get("/designs/{did}/print_estimate")
     def estimate(did: str):

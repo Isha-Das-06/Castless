@@ -33,6 +33,21 @@ def create_app(stub: bool = False, data_root: Path | None = None, mode: str = "r
         app.state.castless = state
         app.include_router(build_live_router(state))
 
+    @app.get("/ar/{did}")
+    def ar_page(did: str):
+        """Phone AR page (model-viewer). Served from the built frontend; the page reads the id from the path."""
+        from fastapi import HTTPException
+        from fastapi.responses import FileResponse
+
+        from castless.core.types import is_safe_id
+
+        if not is_safe_id(did):
+            raise HTTPException(400, "bad id")
+        page = config.FRONTEND_DIST / "ar.html"
+        if not page.exists():
+            raise HTTPException(503, "frontend not built: cd frontend && npm run build")
+        return FileResponse(page, media_type="text/html")
+
     if config.FRONTEND_DIST.exists():
         app.mount("/", StaticFiles(directory=config.FRONTEND_DIST, html=True), name="frontend")
     return app
