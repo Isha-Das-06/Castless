@@ -137,3 +137,20 @@ describe("One Euro", () => {
     expect(sd(out.slice(30))).toBeLessThan(sd(raw.slice(30)) * 0.5);
   });
 });
+
+describe("pinch over the 3D view", () => {
+  it("clicks the canvas at the cursor when no button is under it", async () => {
+    const { PointerBus } = await import("../src/hands/pointerBus");
+    const clicks: [number, number][] = [];
+    const bus = new PointerBus(() => {}, (x, y) => clicks.push([x, y]));
+    const g = (o: object) => ({ present: true, cursor: { x: 0.5, y: 0.5 }, pinching: false, pinchStart: false, pinchEnd: false, palm: false, palmDx: 0, ...o });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const run = (o: object) => bus.update(g(o) as any, 0, 1000, 800, []);
+    run({ pinching: true, pinchStart: true });
+    expect(clicks).toEqual([]);
+    run({ pinching: false, pinchEnd: true });
+    expect(clicks).toEqual([[500, 400]]);
+    run({}); // no pinch: nothing more
+    expect(clicks.length).toBe(1);
+  });
+});

@@ -68,7 +68,7 @@ export function DesignStep() {
       <div className="card">
         <div className="label">Stickers</div>
         <div className="hint" style={{ margin: "0.3em 0 0.5em" }}>
-          {placing ? `Click the splint to place the ${placing}.` : "Pick a sticker, then click the splint (or stamp it on the arm)."}
+          {placing ? `Click the splint (or pinch on it, hand tracking H) to place the ${placing}.` : "Pick a sticker, then click the splint (or stamp it on the arm)."}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: "0.35em" }}>
           {STICKERS.map((d) => (

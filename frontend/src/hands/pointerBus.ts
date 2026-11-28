@@ -58,11 +58,22 @@ export interface BusOutput {
   clicked: Target | null;
 }
 
+/** A pinch over the 3D view (no button there): click the canvas at that point, as a mouse would, so
+ * a picked sticker lands on the splint. */
+export function clickCanvasAt(x: number, y: number): void {
+  const el = document.elementFromPoint(x, y);
+  if (el instanceof HTMLCanvasElement) el.dispatchEvent(new MouseEvent("click", { clientX: x, clientY: y, bubbles: true }));
+}
+
 export class PointerBus {
   private dwell = new DwellTracker();
   private pressed: Target | null = null;
+  private pressedFree = false;
 
-  constructor(private onOrbit: (dx: number) => void) {}
+  constructor(
+    private onOrbit: (dx: number) => void,
+    private onFreeClick: (x: number, y: number) => void = clickCanvasAt,
+  ) {}
 
   update(g: GestureState, t: number, w = window.innerWidth, h = window.innerHeight, targets = collectTargets()): BusOutput {
     let x = g.cursor.x * w;
@@ -74,9 +85,17 @@ export class PointerBus {
     }
     if (g.palm && g.palmDx) this.onOrbit(g.palmDx);
     let clicked: Target | null = null;
-    if (g.pinchStart) this.pressed = tgt;
+    if (g.pinchStart) {
+      this.pressed = tgt;
+      this.pressedFree = !tgt;
+    }
     if (g.pinchEnd && this.pressed && tgt && this.pressed.el === tgt.el) clicked = tgt;
-    if (g.pinchEnd) this.pressed = null;
+    // pinch and release away from any button (the cursor is locked meanwhile): a click on the 3D view
+    if (g.pinchEnd && this.pressedFree && !tgt) this.onFreeClick(x, y);
+    if (g.pinchEnd) {
+      this.pressed = null;
+      this.pressedFree = false;
+    }
     const d = this.dwell.update(g.present && !g.pinching ? (tgt?.id ?? null) : null, t);
     if (d.fired && tgt && tgt.id === d.fired) clicked = tgt;
     if (clicked) (clicked.el as HTMLElement).click();
