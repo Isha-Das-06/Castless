@@ -156,7 +156,9 @@ class Hub:
                 if t not in self.SNAPSHOT_TYPES:
                     continue
                 if t == "design.ready":
-                    key = (t, d.get("quality") == "final")
+                    # only the newest splint: an older print-quality one (other scan, other
+                    # stickers) must not come back on top of a newer draft after a reload
+                    key = (t,)
                 else:
                     key = (t, d.get("scan_id", ""))
                 latest[key] = d

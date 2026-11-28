@@ -652,12 +652,12 @@ class State:
                     key = d.get("mesh_url", "").removeprefix("/api/previews/").removesuffix(".cmesh")
                     f = sdir / "previews" / f"{key}.cmesh"
                     if not (T.is_safe_id(key) and f.exists()):
-                        regen = key.rsplit("_", 1)[0] if d.get("quality") != "final" else regen
-                        latest.pop((t, d.get("quality") == "final"), None)
+                        regen = key.rsplit("_", 1)[0]
+                        latest.pop((t,), None)
                         continue
                     self.previews.put(key, f.read_bytes())
-                    regen = None if d.get("quality") != "final" else regen
-                    latest[(t, d.get("quality") == "final")] = d
+                    regen = None
+                    latest[(t,)] = d
                 else:
                     latest[(t, d.get("scan_id", ""))] = d
             comp = latest.get(("compare.result", ""))
