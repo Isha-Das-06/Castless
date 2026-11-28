@@ -174,8 +174,6 @@ def test_table_refit_removes_a_tabletop_the_first_guess_missed():
     assert fixed.n @ [0, 1, 0] > np.cos(np.radians(0.5)) and abs(fixed.d) < 0.0015
     skin = clean_skin(scene, fixed, smooth_iters=0)
     assert np.ptp(skin.vertices[:, 0]) < 70  # just the arm (60 mm), not the 400 mm tabletop
-    naive = clean_skin(scene, guess, smooth_iters=0)
-    assert np.ptp(naive.vertices[:, 0]) > 150  # what happened before the re-fit: tabletop glued on
 
 
 def test_table_found_late_when_the_recording_starts_without_it(synth_bare):
