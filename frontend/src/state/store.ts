@@ -45,6 +45,7 @@ export interface AppState {
   mode: "live" | "replay";
   recordings: string[];
   recording: string | null; // the recording the next scan replays (null: the server's default)
+  rescanRecording: string | null; // the recording the next rescan replays (null: none yet)
   sid: string;
   scans: Record<string, ScanState>;
   scanA: string | null;
@@ -152,6 +153,7 @@ export const useStore = create<AppState>()((set, get) => ({
   mode: "replay",
   recordings: [],
   recording: null,
+  rescanRecording: null,
   heatmap: true,
   comfort: false,
   theme: "dark",
@@ -173,7 +175,8 @@ export const useStore = create<AppState>()((set, get) => ({
     const base = { lastMsgAt: performance.now(), msgCount: s.msgCount + 1, sid: msg.sid || s.sid };
     switch (msg.type) {
       case "hello":
-        set({ ...base, mode: msg.mode, recordings: msg.recordings ?? [], recording: msg.recording ?? null });
+        set({ ...base, mode: msg.mode, recordings: msg.recordings ?? [], recording: msg.recording ?? null,
+          rescanRecording: msg.rescan_recording ?? null });
         return;
       case "scan.status": {
         const prev = s.scans[msg.scan_id];

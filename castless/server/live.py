@@ -210,7 +210,8 @@ class State:
 
     def hello(self) -> T.HelloMsg:
         return T.HelloMsg(mode=self.mode, recordings=self.recordings(),
-                          recording=self.recording or self.latest_phone_upload())
+                          recording=self.recording or self.latest_phone_upload(),
+                          rescan_recording=self.pick_recording("B"))
 
     def latest_phone_upload(self) -> Optional[str]:
         """The newest first-scan (A) recording imported from a phone, so a restart keeps replaying it."""

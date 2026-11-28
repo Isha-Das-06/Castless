@@ -53,6 +53,8 @@ PAGE = """<!doctype html>
 </main>
 <script>
 const file = document.getElementById("file"), send = document.getElementById("send");
+const want = new URLSearchParams(location.search).get("label");  // the Rescan step's QR asks for B
+if (want === "B" || want === "A") document.querySelector(`input[name=label][value=${want}]`).checked = true;
 const bar = document.getElementById("bar"), msg = document.getElementById("msg");
 const say = (t, cls) => { msg.textContent = t; msg.className = cls || ""; };
 file.onchange = () => {

@@ -260,6 +260,7 @@ class HelloMsg(_Msg):
     mode: Literal["live", "replay"]
     recordings: list[str] = Field(default_factory=list)
     recording: Optional[str] = None  # the recording the next scan replays (None: the first one)
+    rescan_recording: Optional[str] = None  # the recording the next rescan replays (None: none yet)
 
 
 class ScanStatusMsg(_Msg):

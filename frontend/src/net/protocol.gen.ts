@@ -49,6 +49,7 @@ export interface HelloMsg {
   mode: "live" | "replay";
   recordings?: string[];
   recording?: string | null;
+  rescan_recording?: string | null;
 }
 /**
  * This interface was referenced by `Protocol`'s JSON-Schema

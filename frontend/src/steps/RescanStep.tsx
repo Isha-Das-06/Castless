@@ -1,6 +1,7 @@
 import { session } from "../app/session";
 import { useStore } from "../state/store";
 import { BigStat, Key, Legend, Stats } from "../ui/common";
+import { PhoneImport } from "../ui/PhoneImport";
 
 const sign = (v: number, d = 0) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`;
 
@@ -42,13 +43,26 @@ export function RescanStep() {
   const c = useStore((s) => s.compare);
   const view = useStore((s) => s.rescanView);
   const scanB = useStore((s) => (s.scanB ? s.scans[s.scanB] : null));
+  const rescanRecording = useStore((s) => s.rescanRecording);
+  const transport = useStore((s) => s.transport);
   if (!c) {
     const busy = scanB && scanB.state !== "ready" && scanB.state !== "error";
     return (
       <>
         <h2>Rescan</h2>
         <p className="lede">Days later, the arm is scanned again. The old splint is checked against the new arm.</p>
-        <button className="action" onClick={() => session.mainAction("rescan")} disabled={!!busy}>
+        {transport === "ws" && (
+          <div className="card">
+            <dl className="kv">
+              <dt>Rescan recording</dt>
+              <dd style={{ color: rescanRecording ? "var(--green)" : "var(--orange)" }}>
+                {rescanRecording ? "ready" : "not sent yet"}
+              </dd>
+            </dl>
+          </div>
+        )}
+        {transport === "ws" && !rescanRecording && <PhoneImport label="B" />}
+        <button className="action" onClick={() => session.mainAction("rescan")} disabled={!!busy || (transport === "ws" && !rescanRecording)}>
           {busy ? `Scanning… ${scanB?.coverage ? Math.round(scanB.coverage.pct) + "%" : ""}` : "Rescan"} <Key k="Space" />
         </button>
       </>
