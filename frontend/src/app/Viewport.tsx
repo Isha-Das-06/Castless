@@ -232,7 +232,8 @@ export function Viewport() {
       so.matrixWorldNeedsUpdate = true;
       const comfortView = s.comfort && (s.step === "fit" || s.step === "design");
       if (comfortView) engine.setVisible({ splint: false, arm: true });
-      const heatOn = s.heatmap && (s.step === "fit" || s.step === "splint");
+      // the fit colours belong to the Fit step: on Splint the round relief pads read as stickers
+      const heatOn = s.heatmap && s.step === "fit";
       engine.splint.setHeat(heatOn, "gap");
       // the old splint digs into the swollen arm: see it through a translucent arm
       if (s.step === "rescan" && s.compare) engine.arm.showHeat("dist", "dist_mm", s.rescanView === "old" ? 0.45 : 1);
