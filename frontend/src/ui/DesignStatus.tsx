@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { session } from "../app/session";
 import { useStore } from "../state/store";
 
 const JUST_UPDATED_MS = 2500;
@@ -30,6 +31,40 @@ export function DesignStatus() {
       {st.kind === "busy" ? <i className="spinner" aria-hidden /> : <i className="tick" aria-hidden>✓</i>}
       {st.text}
     </span>
+  );
+}
+
+/**
+ * AR and Outputs need the print-quality splint. Opening them starts that build if it is missing
+ * (once per visit) and shows its progress, instead of asking for a click.
+ */
+export function FinalSplintPending({ what }: { what: string }) {
+  const final = useStore((s) => s.finalDesign);
+  const design = useStore((s) => s.design);
+  const busy = useStore((s) => s.designBusy);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!final?.design_id && design && busy === "idle" && !asked.current) {
+      asked.current = true;
+      session.sliderRelease();
+    }
+  }, [final?.design_id, design, busy]);
+  return (
+    <div className="card" style={{ display: "grid", gap: "0.6em" }}>
+      <div className="label">Print-quality splint</div>
+      {busy !== "idle" || asked.current ? (
+        <span className="status busy">
+          <i className="spinner" aria-hidden />
+          Building the print-quality splint for {what} (10–30 s)…
+        </span>
+      ) : !design ? (
+        <span className="hint">Waiting for the first splint: scan first.</span>
+      ) : (
+        <button className="action" onClick={() => session.sliderRelease()}>
+          Make the final splint
+        </button>
+      )}
+    </div>
   );
 }
 

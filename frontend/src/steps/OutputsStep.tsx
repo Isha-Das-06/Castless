@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { session } from "../app/session";
 import { useStore } from "../state/store";
 import { BigStat, Key, Stats } from "../ui/common";
+import { FinalSplintPending } from "../ui/DesignStatus";
 
 export function OutputsStep() {
   const final = useStore((s) => s.finalDesign);
@@ -21,10 +22,7 @@ export function OutputsStep() {
     return (
       <>
         <h2>Outputs</h2>
-        <p className="lede">Release a slider (or press Space on the Splint step) to make the final splint.</p>
-        <button className="action" onClick={() => session.sliderRelease()}>
-          Make the final splint
-        </button>
+        <FinalSplintPending what="the print files" />
       </>
     );
   }

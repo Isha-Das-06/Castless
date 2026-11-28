@@ -2,9 +2,9 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 
 import { keyEvents } from "../app/keyboard";
-import { session } from "../app/session";
 import { useStore } from "../state/store";
 import { Key } from "../ui/common";
+import { FinalSplintPending } from "../ui/DesignStatus";
 
 export interface NetInfo {
   ips: string[];
@@ -73,9 +73,7 @@ export function ArStep() {
         <div className="hint">{TIERS[tier].note}</div>
       </div>
       {!final?.design_id ? (
-        <button className="action" onClick={() => session.sliderRelease()}>
-          Make the final splint <Key k="Space" />
-        </button>
+        <FinalSplintPending what="AR" />
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6em" }}>
           {net?.wifi.ssid ? (

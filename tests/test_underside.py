@@ -1,4 +1,4 @@
-﻿"""Top / bottom / whole-arm view: the estimated underside (Scan step)."""
+"""Top / bottom / whole-arm view: the estimated underside (Scan step)."""
 import numpy as np
 import trimesh
 
