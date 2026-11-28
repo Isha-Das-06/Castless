@@ -84,7 +84,8 @@ class ArmFrame(_Model):
 
 
 class DistalParams(_Model):
-    plane_offset_mm: float = Field(10.0, ge=-20, le=40)
+    # negative: the splint ends that far before the knuckles (MCP heads), so the fingers can bend
+    plane_offset_mm: float = Field(-12.0, ge=-30, le=40)
 
 
 class ThumbParams(_Model):

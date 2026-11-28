@@ -597,9 +597,9 @@
       "additionalProperties": false,
       "properties": {
         "plane_offset_mm": {
-          "default": 10.0,
+          "default": -12.0,
           "maximum": 40,
-          "minimum": -20,
+          "minimum": -30,
           "type": "number"
         }
       },

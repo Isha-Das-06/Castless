@@ -97,6 +97,18 @@ def shell_field(G: Grid, p: DesignParams, S: ShellInputs, L: DesignLayers | None
         # keep the first web space (thumb to index) open: a real scan left a solid flap bridging it
         if "index_mcp" in S.lm and "thumb_mcp" in S.lm:
             f = np.maximum(f, -_capsule_sdf(G.P, S.lm["thumb_mcp"], S.lm["index_mcp"], 11.0))
+        # and nothing beyond the thumb: distal of its base, everything on the far side of the thumb's
+        # axis goes (a ragged stub was left wrapping the outside of the thumb)
+        if "middle_mcp" in S.lm:
+            a2, t2 = np.array([a[0], a[2]]), np.array([tip[0], tip[2]])
+            d2 = t2 - a2
+            nrm = np.array([-d2[1], d2[0]]) / max(float(np.linalg.norm(d2)), 1e-6)
+            mid = np.array([S.lm["middle_mcp"][0], S.lm["middle_mcp"][2]])
+            if (mid - a2) @ nrm > 0:
+                nrm = -nrm  # point away from the hand
+            side = (G.P[:, [0, 2]] - a2) @ nrm
+            distal = (a[2] + 5.0) - G.P[:, 2]
+            f = np.maximum(f, np.minimum(side, distal))
     # strap slots, a slot_w wide and slot_len long box in (z, s), 7 mm inside each arc edge
     if p.straps.count > 0:
         R = S.R_of_z(G.z)

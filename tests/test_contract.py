@@ -80,7 +80,9 @@ def test_ws_flow_validates(client):
 def test_design_params_defaults_match_plan():
     p = T.DesignParams()
     assert (p.res_mm, p.gap_mm, p.thickness_mm, p.arc_deg) == (1.0, 1.0, 2.4, 200)
-    assert p.distal.plane_offset_mm == 10 and p.proximal_len_mm == 150
+    # the plan had +10 (past the knuckles); a real scan showed that covers the back of the hand as a
+    # plate: the splint now ends 12 mm before the MCP heads, like a wrist splint
+    assert p.distal.plane_offset_mm == -12 and p.proximal_len_mm == 150
     assert p.straps.count == 2 and p.vents.min_strut_mm == 2.5
     with pytest.raises(Exception):
         T.DesignParams(thickness_mm=50)
