@@ -72,8 +72,116 @@ def smooth_boundary(m: trimesh.Trimesh, iterations: int = 6, w: float = 0.5) -> 
     m.vertices = V
 
 
+def level_table(mesh: trimesh.Trimesh, near: TablePlane | None = None, bin_mm: float = 2.0,
+                band_mm: float = 6.0, max_tilt_deg: float = 5.0, min_pts: int = 500) -> TablePlane | None:
+    """The table from the fused surface, using gravity: ARKit's world +y is up and a table is level,
+    so the table is the biggest level layer (upward-facing points at one height), refined by a plane
+    fit within a few millimetres of it and kept within ``max_tilt_deg`` of level.
+
+    A real rescan locked RANSAC onto a plane 3 cm too low and 7 degrees tilted; the tabletop then
+    measured 0-80 mm "above the table" and was kept as the arm. The level layer was obvious."""
+    V = np.asarray(mesh.vertices, float)  # world mm
+    if len(V) == 0:
+        return None
+    N = np.asarray(mesh.vertex_normals)
+    lvl = N[:, 1] > 0.97
+    if lvl.sum() < min_pts:
+        return None
+    y = V[lvl, 1]
+    edges = np.arange(y.min(), y.max() + bin_mm, bin_mm)
+    if len(edges) < 2:
+        return None
+    hist, edges = np.histogram(y, bins=edges)
+    hist = np.convolve(hist, [1, 2, 1], mode="same")  # one layer can straddle two bins
+    centres = edges[:-1] + bin_mm / 2
+    pk = [i for i in range(len(hist)) if hist[i] >= 0.25 * hist.max()
+          and (i == 0 or hist[i] >= hist[i - 1]) and (i == len(hist) - 1 or hist[i] >= hist[i + 1])]
+    if near is not None and near.n[1] >= np.cos(np.radians(3.0)):
+        # A level first estimate is trustworthy, and fusion already dropped the table pixels near it,
+        # so the biggest level layer left is the top of the arm: keep the estimate (refine_table).
+        return None
+    # no estimate, or a tilted (wrong) one: the table is still in the mesh, as its biggest level layer
+    y0 = float(centres[int(np.argmax(hist))])
+    P = V[lvl & (np.abs(V[:, 1] - y0) < band_mm)] / 1000.0
+    if len(P) < min_pts:
+        return None
+    c = P.mean(axis=0)
+    n = np.linalg.svd(P - c, full_matrices=False)[2][2]
+    if n[1] < 0:
+        n = -n
+    if n[1] < np.cos(np.radians(max_tilt_deg)):
+        n = np.array([0.0, 1.0, 0.0])  # trust gravity over a tilted fit
+    return TablePlane(n, float(-n @ c), near.inlier_frac if near is not None else 0.0)
+
+
+def _local_table_height(P_mm: np.ndarray, table: TablePlane, table_pts: np.ndarray | None,
+                        cell_mm: float = 20.0) -> np.ndarray:
+    """Height of points above the table *under them*. Drift tilts a long recording's tabletop by
+    several mm across the scene, so the table's own patches (``table_pts``) give a local height map;
+    without them, the global plane."""
+    h = ((P_mm / 1000.0) @ table.n + table.d) * 1000.0
+    if table_pts is None or len(table_pts) < 200:
+        return h
+    from scipy.spatial import cKDTree
+
+    ht = ((table_pts / 1000.0) @ table.n + table.d) * 1000.0
+    key = np.floor(table_pts[:, [0, 2]] / cell_mm).astype(np.int64)
+    uk, inv = np.unique(key, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    med = np.array([np.median(ht[inv == i]) for i in range(len(uk))])
+    cnt = np.bincount(inv)
+    ok = cnt >= 5
+    if ok.sum() < 3:
+        return h
+    centres = (uk[ok] + 0.5) * cell_mm
+    tree = cKDTree(centres)
+    k = min(4, int(ok.sum()))
+    _, idx = tree.query(P_mm[:, [0, 2]], k=k)
+    local = np.median(med[ok][np.atleast_2d(idx).reshape(len(P_mm), -1)], axis=1)
+    return h - local
+
+
+def keep_arm_core(m: trimesh.Trimesh, table: TablePlane, low_mm: float = 10.0, rings: int = 12,
+                  table_pts: np.ndarray | None = None) -> None:
+    """Keep the arm and drop low leftovers that only touch it somewhere (a real rescan kept a strip of
+    table edge joined at the elbow end; it pulled the wrist centre 6 cm sideways).
+
+    The arm's core is the largest connected part higher than ``low_mm`` above the table. Low faces
+    are then added back only where they border that core, ring by ring: the arm's lower sides come
+    back along their whole length, a separate strip only within a few rings of where it touched."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    if len(m.faces) < 50:
+        return
+    h = _local_table_height(np.asarray(m.triangles_center), table, table_pts)
+    high = h >= low_mm
+    if high.sum() < 20 or high.all():
+        return
+    adj = m.face_adjacency
+    nf = len(m.faces)
+    hh = adj[high[adj[:, 0]] & high[adj[:, 1]]]
+    g = coo_matrix((np.ones(len(hh)), (hh[:, 0], hh[:, 1])), shape=(nf, nf))
+    _, lab = connected_components(g, directed=False)
+    lab = np.where(high, lab, -1)
+    counts = np.bincount(lab[high])
+    keep = lab == int(np.argmax(counts))
+    A = coo_matrix((np.ones(2 * len(adj)), (np.r_[adj[:, 0], adj[:, 1]], np.r_[adj[:, 1], adj[:, 0]])),
+                   shape=(nf, nf)).tocsr()
+    low = ~high
+    for _ in range(rings):
+        grow = low & ~keep & (A @ keep.astype(np.float64) > 0)
+        if not grow.any():
+            break
+        keep |= grow
+    if keep.all():
+        return
+    m.update_faces(keep)
+    m.remove_unreferenced_vertices()
+
+
 def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float = 4.0,
-               smooth_iters: int = 12) -> trimesh.Trimesh:
+               smooth_iters: int = 12, table_band_mm: float = 12.0) -> trimesh.Trimesh:
     if mesh.is_empty:
         return mesh
     m = mesh.copy()
@@ -82,6 +190,16 @@ def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float 
         keep_v = h * 1000.0 >= clear_mm
         m.update_faces(keep_v[m.faces].all(axis=1))
         m.remove_unreferenced_vertices()
+        # Long recordings drift: the tabletop then comes out a few mm off flat and survives a single
+        # plane cut, glued to the arm. Flat, level patches lying low over the table are table, not arm
+        # (the forearm's surface is higher and curved): drop them too.
+        hf = ((m.triangles_center / 1000.0) @ table.n + table.d) * 1000.0
+        flat = (m.face_normals @ table.n > 0.97) & (hf < table_band_mm)
+        table_pts = m.triangles_center[flat].copy()  # where the (drifting) table actually is
+        if flat.any():
+            m.update_faces(~flat)
+            m.remove_unreferenced_vertices()
+        keep_arm_core(m, table, table_pts=table_pts)
     parts = m.split(only_watertight=False)
     if len(parts) > 1:
         m = max(parts, key=lambda p: p.area)
@@ -117,7 +235,9 @@ def build_skin(scan_folder: Path, fusion: Fusion | None = None, on_frame=None, s
         src = ReplaySource(scan_folder, speed=0, load_rgb=False)
         fusion = fuse_source(src, on_frame=on_frame)
     raw = fusion.extract_mesh_mm()
-    table = refine_table(raw, fusion.table) if fusion.table is not None and not raw.is_empty else fusion.table
+    table = level_table(raw, fusion.table) if not raw.is_empty else None
+    if table is None:
+        table = refine_table(raw, fusion.table) if fusion.table is not None and not raw.is_empty else fusion.table
     skin = clean_skin(raw, table)
     if save:
         save_skin(scan_folder, skin, table)
