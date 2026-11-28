@@ -111,6 +111,7 @@ class Fusion:
         self.integrate_every = max(1, integrate_every)
         self.stats = FusionStats()
         self._pending: list[Frame] = []
+        self._recent: list[Frame] = []  # last frames, for finding the table late
         self._last_T: np.ndarray | None = None
         self._last_t: float | None = None
         self._intr = o3c.Tensor(self.K, o3c.Dtype.Float64)
@@ -165,6 +166,19 @@ class Fusion:
             if len(self._pending) >= 3:
                 self._estimate_table()
             return False
+        if self.no_table:
+            # A recording that starts with the low side passes barely sees the table; keep looking
+            # (a real Stray scan: no table in the first two thirds, an obvious one when looking down).
+            self._recent.append(f)
+            self._recent = self._recent[-3:]
+            if len(self._recent) == 3 and self.stats.integrated % 10 == 0:
+                P = np.vstack([backproject(g.depth_mm, self.K, g.T_wc, None if g.conf is None else g.conf >= 2,
+                                           stride=2) for g in self._recent])
+                P = P[np.linalg.norm(P - P.mean(0), axis=1) < 1.0]
+                t = fit_table(P)
+                if t is not None:
+                    self.table, self.no_table = t, False
+                    self.stats.warnings.append("table found late in the recording")
         return self._integrate(f)
 
     def _estimate_table(self) -> None:

@@ -178,6 +178,25 @@ def test_table_refit_removes_a_tabletop_the_first_guess_missed():
     assert np.ptp(naive.vertices[:, 0]) > 150  # what happened before the re-fit: tabletop glued on
 
 
+def test_table_found_late_when_the_recording_starts_without_it(synth_bare):
+    """A real scan began with the low side passes (no table in view); the table appears later."""
+    from castless.capture.fusion import backproject
+
+    r = ScanReader(synth_bare)
+    fu = Fusion(r.K_depth, r.meta.depth_wh, integrate_every=1)
+    for i in range(len(r)):
+        f = r.frame(i, False)
+        d = f.depth_mm
+        if i < 20:  # the first frames see only the arm
+            d = d.copy()
+            vv, uu = np.nonzero(d > 0)
+            P = backproject(d, r.K_depth, f.T_wc)
+            d[vv[P[:, 1] < 0.015], uu[P[:, 1] < 0.015]] = 0
+        fu.add_frame(Frame(f.i, f.t, f.T_wc, None, d, f.conf))
+    fu.flush()
+    assert fu.table is not None and fu.table.n @ [0, 1, 0] > 0.99
+
+
 def test_no_table_means_no_sentinel_plane(synth_bare):
     """Without a findable table, fusion keeps table=None and processing refuses with E_LOW_COVERAGE."""
     r = ScanReader(synth_bare)
