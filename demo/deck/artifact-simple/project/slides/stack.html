@@ -1,0 +1,15 @@
+<section id="stack" class="alt">
+<p class="eyebrow">Tech stack</p>
+<h2>Built on open tools, with our own geometry pipeline.</h2>
+<table>
+<tr><th style="width:24%">Layer</th><th>What we used</th></tr>
+<tr><td>Capture</td><td>iPhone depth via Stray Scanner or Record3D; upload over Wi-Fi from a QR code</td></tr>
+<tr><td>3D reconstruction</td><td>Open3D TSDF fusion and ICP alignment; MediaPipe hand landmarks</td></tr>
+<tr><td>Geometry</td><td>NumPy, SciPy, scikit-image marching cubes, trimesh, manifold3d, shapely</td></tr>
+<tr><td>Flat pattern</td><td>libigl LSCM / ARAP unwrapping; reportlab PDF, ezdxf DXF</td></tr>
+<tr><td>Server</td><td>Python 3.11, FastAPI, one WebSocket for live events</td></tr>
+<tr><td>Frontend</td><td>React 18, TypeScript, Vite, three.js, Zustand, gsap</td></tr>
+<tr><td>AR and hands</td><td>model-viewer (Quick Look / Scene Viewer); MediaPipe hand tracking in the browser</td></tr>
+</table>
+<aside>[Appendix: show only if a judge asks about tools.] One laptop runs everything: the FastAPI server serves the app, the API, the WebSocket and the AR page.</aside>
+</section>
