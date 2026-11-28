@@ -206,7 +206,9 @@ export const useStore = create<AppState>()((set, get) => ({
           ticker,
           ...(msg.label === "A" ? { scanA: msg.scan_id } : { scanB: msg.scan_id }),
           ...(freshB ? { compare: null, rescanView: "old" as const } : {}),
-          ...(freshA ? { compare: null, scanB: null, rescanView: "old" as const } : {}),
+          // ...and its stickers sat on the old arm: the server builds the new splint without them
+          ...(freshA ? { compare: null, scanB: null, rescanView: "old" as const,
+            params: { ...s.params, stickers: [] } } : {}),
         });
         return;
       }
