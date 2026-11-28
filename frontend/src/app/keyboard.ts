@@ -108,6 +108,7 @@ export function installKeyboard(): () => void {
         break;
       case "toggle":
         s.toggle(a.what);
+        if (a.what === "comfort") useStore.setState({ comfortAfter: true });
         break;
       case "theme":
         s.setTheme(s.theme === "dark" ? "light" : "dark");

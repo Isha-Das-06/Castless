@@ -112,6 +112,12 @@ class ScanContext:
             self.grids[key] = g
             return g
 
+    def radial(self, P: np.ndarray) -> np.ndarray:
+        """Unit vectors from the arm axis (profile centre at each z) to P, in the cross-section plane."""
+        z = P[:, 2]
+        d = np.column_stack([P[:, 0] - self.prof.at(z, "cx"), P[:, 1] - self.prof.at(z, "cy"), np.zeros(len(P))])
+        return d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+
     def shell_inputs(self) -> ShellInputs:
         prof = self.prof
         return ShellInputs(lm=self.lm, thumb_r=self.thumb_r, handedness=self.handedness,
@@ -204,7 +210,7 @@ def preview_design(ctx: ScanContext, p: DesignParams, quality: str = "draft", em
         out = build_shell(G, p, ctx.shell_inputs(), L)
     with Timer(emit, "validate"):
         mesh, rep = validate(out.mesh, p.thickness_mm, out.islands_removed,
-                             wall_samples=1500 if quality == "draft" else 6000)
+                             wall_samples=1500 if quality == "draft" else 6000, radial=ctx.radial)
     # gap_mm = splint-to-skin gap under each vertex: inner vertices sit at d = gap (+ relief),
     # outer ones one wall further out, so subtract the wall there
     d = G.sample_d(mesh.vertices)

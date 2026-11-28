@@ -68,6 +68,8 @@ export interface AppState {
   cameraPreset: number;
   rescanView: "old" | "new";
   morphT: number;
+  comfortAfter: boolean;
+  placing: string | null; // sticker design waiting for a click on the splint
   arTier: number;
   outputsView: "pattern" | "slicer" | "unroll";
   tapeCm: number | null;
@@ -125,6 +127,8 @@ const initial = () => ({
   toasts: [],
   rescanView: "old" as "old" | "new",
   morphT: 1,
+  comfortAfter: true,
+  placing: null as string | null,
   arTier: 1,
   outputsView: "pattern" as "pattern" | "slicer" | "unroll",
   tapeCm: null as number | null,
@@ -232,7 +236,7 @@ export const useStore = create<AppState>()((set, get) => ({
         set({ ...base, timeline: msg });
         return;
       case "stamp.event":
-        set({ ...base, stamps: [...s.stamps, msg] });
+        set({ ...base, stamps: [...s.stamps, msg], placing: null });
         return;
       case "stickers.detected":
         set({ ...base, detected: msg });

@@ -53,12 +53,11 @@ def router(state) -> APIRouter:
             cov = np.load(p) if p.exists() else np.ones(len(V), np.float32)
             out["coverage"] = cov if len(cov) == len(V) else np.ones(len(V), np.float32)
         if "pressure" in wanted:
-            try:
-                from castless.geometry.relief import skin_pressure
+            from castless.geometry.relief import skin_pressure
 
-                out["pressure"] = skin_pressure(ctx)
-            except ImportError:
-                out["pressure"] = np.zeros(len(V), np.float32)
+            params = state.last_params.get(scan_id)
+            out["pressure"] = skin_pressure(ctx, params, with_relief=True)  # comfort "after"
+            out["pressure_before"] = skin_pressure(ctx, params, with_relief=False)
         return Response(pack_cmesh(V, F, out, kind="skin", id=scan_id), media_type="application/octet-stream")
 
     @r.put("/scans/{scan_id}/landmarks")

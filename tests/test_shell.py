@@ -11,6 +11,13 @@ from castless.core.types import DesignParams
 from castless.geometry.grid import signed_distance
 from castless.geometry.validate import n_components, wall_thickness_samples
 
+# the band-shell tests pin the design layer off (vents and relief have their own tests)
+_PLAIN = {"vents": {"on": False}, "relief": {"on": False}}
+
+
+def P(**kw) -> DesignParams:
+    return DesignParams(**{**_PLAIN, **kw})
+
 
 @pytest.fixture(scope="module")
 def ctx(synth_bare):
@@ -23,7 +30,7 @@ def ctx(synth_bare):
 def draft(ctx):
     from castless.pipeline import preview_design
 
-    return preview_design(ctx, DesignParams(), "draft")
+    return preview_design(ctx, P(), "draft")
 
 
 def test_arm_frame_recovers_truth(ctx, synth_bare):
@@ -67,7 +74,7 @@ def test_mesh_validity(draft):
 def test_trims_and_cutouts(draft, ctx):
     from castless.geometry.shell import mcp_plane
 
-    p = DesignParams()
+    p = P()
     V = np.asarray(draft.mesh.vertices)
     assert V[:, 2].max() <= p.proximal_len_mm + 0.6
     p0, n = mcp_plane(ctx.lm, p.distal.plane_offset_mm)
@@ -84,7 +91,7 @@ def test_trims_and_cutouts(draft, ctx):
 def test_strap_slots_are_through_holes(ctx, draft):
     from castless.pipeline import preview_design
 
-    no_slots = preview_design(ctx, DesignParams(straps={"count": 0}), "draft").mesh
+    no_slots = preview_design(ctx, P(straps={"count": 0}), "draft").mesh
     genus = lambda m: (2 - m.euler_number) // 2  # noqa: E731
     assert genus(draft.mesh) - genus(no_slots) == 4  # 2 straps x 2 slots
 
@@ -92,9 +99,9 @@ def test_strap_slots_are_through_holes(ctx, draft):
 def test_parameters_change_the_mesh(ctx, draft):
     from castless.pipeline import preview_design
 
-    thick = preview_design(ctx, DesignParams(thickness_mm=3.2), "draft")
+    thick = preview_design(ctx, P(thickness_mm=3.2), "draft")
     assert thick.metrics.volume_cm3 > draft.metrics.volume_cm3 * 1.2
-    nothumb = preview_design(ctx, DesignParams(thumb={"mode": "none"}), "draft")
+    nothumb = preview_design(ctx, P(thumb={"mode": "none"}), "draft")
     assert nothumb.metrics.volume_cm3 > draft.metrics.volume_cm3
 
 
@@ -102,7 +109,7 @@ def test_l3_cache_is_instant(ctx, draft):
     from castless.pipeline import preview_design
 
     t0 = time.perf_counter()
-    again = preview_design(ctx, DesignParams(), "draft")
+    again = preview_design(ctx, P(), "draft")
     assert again is draft and time.perf_counter() - t0 < 0.05
 
 
@@ -123,7 +130,7 @@ def test_bench_regen_gate(ctx):
 def test_final_export(ctx, tmp_path):
     from castless.pipeline import finalize_design
 
-    r, files = finalize_design(ctx, DesignParams(), tmp_path / "d1", "d1")
+    r, files = finalize_design(ctx, P(), tmp_path / "d1", "d1")
     assert r.validation.pass_
     for k in ("stl", "3mf", "glb", "cmesh"):
         assert files[k].exists() and files[k].stat().st_size > 1000, k

@@ -4,7 +4,7 @@ import { useStore } from "../state/store";
 import { FitStep } from "../steps/FitStep";
 import { ArStep } from "../steps/ArStep";
 import { OutputsStep } from "../steps/OutputsStep";
-import { DesignStep } from "../steps/placeholders";
+import { DesignStep } from "../steps/DesignStep";
 import { TimelineStep } from "../steps/TimelineStep";
 import { RescanStep } from "../steps/RescanStep";
 import { ReadyStep } from "../steps/ReadyStep";

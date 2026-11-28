@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
+import * as THREE from "three";
+
 import { Engine } from "../scene/Engine";
-import type { Probe } from "../scene/raycast";
+import { probe as probeAt, type Probe } from "../scene/raycast";
 import { useStore } from "../state/store";
 import { DebugOverlay, Progress, Toasts } from "../ui/Overlays";
 import { session, setMorphHook } from "./session";
@@ -119,11 +121,13 @@ export function Viewport() {
         if (grow) grownFor = scanId;
         void engine.loadSplint(meshUrl, { grow });
       }
+      const comfortView = s.comfort && (s.step === "fit" || s.step === "design");
+      if (comfortView) engine.setVisible({ splint: false, arm: true });
       const heatOn = s.heatmap && (s.step === "fit" || s.step === "splint");
       engine.splint.setHeat(heatOn, "gap");
       // the old splint digs into the swollen arm: see it through a translucent arm
       if (s.step === "rescan" && s.compare) engine.arm.showHeat("dist", "dist_mm", s.rescanView === "old" ? 0.45 : 1);
-      else engine.arm.showHeat(s.step === "fit" && s.comfort ? "pressure" : null, "pressure");
+      else engine.arm.showHeat(comfortView ? "pressure" : null, s.comfortAfter ? "pressure" : "pressure_before");
       engine.rig.setTurntable(s.step === "ready");
       if (s.cameraPreset !== lastPreset) {
         if (lastPreset >= 0) engine.rig.jump(s.cameraPreset);
@@ -137,8 +141,28 @@ export function Viewport() {
     return useStore.subscribe(apply);
   }, [engine]);
 
+  // sticker placement: a click on the splint while a sticker is picked
+  useEffect(() => {
+    if (!engine) return;
+    const dom = engine.renderer.domElement;
+    const onClick = (ev: MouseEvent) => {
+      const s = useStore.getState();
+      if (!s.placing || s.step !== "design" || !engine.splint.mesh) return;
+      const r = dom.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+      const hit = probeAt(engine.splint.mesh, engine.rig.camera, ndc);
+      if (hit) {
+        const p = hit.point;
+        const n = hit.normal;
+        session.placeSticker(s.placing, [p.x, p.y, p.z], [n.x, n.y, n.z]);
+      }
+    };
+    dom.addEventListener("click", onClick);
+    return () => dom.removeEventListener("click", onClick);
+  }, [engine]);
+
   return (
-    <div className="viewport" ref={host} aria-label="3D view">
+    <div className="viewport" ref={host} aria-label="3D view" style={{ cursor: step === "design" && useStore.getState().placing ? "crosshair" : undefined }}>
       {step === "fit" && probe && probe.value != null && (
         <div className="probe">
           gap <b>{probe.value.toFixed(1)} mm</b>

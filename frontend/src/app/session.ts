@@ -68,10 +68,28 @@ class Session {
     this.scheduler.input(useStore.getState().params);
   }
 
+  /** Discrete design choices (pattern, name, stickers): an immediate draft, no 0.6 mm final. */
+  designChange(p: Partial<DesignParams>): void {
+    useStore.getState().setParams(p);
+    this.scheduler.request("draft", useStore.getState().params);
+  }
+
   sliderRelease(p: Partial<DesignParams> = {}): void {
     const s = useStore.getState();
     s.setParams(p);
     this.scheduler.release(useStore.getState().params);
+  }
+
+  /** A sticker tapped onto the splint (screen) or stamped on the arm (phone, via stamp.event). */
+  placeSticker(design: string, pos: [number, number, number], normal: [number, number, number],
+               source: "screen" | "phone" | "detected" = "screen"): void {
+    const s = useStore.getState();
+    const id = `st${(s.params.stickers?.length ?? 0) + 1}_${Date.now() % 100000}`;
+    const st = { id, design, pos_mm: pos, normal, size_mm: 22, rot_deg: 0, mode: "emboss" as const, source };
+    this.send({ type: "sticker.place", id, design, pos_mm: pos, normal, scale: 1.1, rot_deg: 0, source });
+    const stickers = [...(s.params.stickers ?? []), st].slice(-12);
+    useStore.setState({ placing: null });
+    this.designChange({ stickers: stickers as DesignParams["stickers"] });
   }
 
   // ---------------------------------------------------------------- demo tiers

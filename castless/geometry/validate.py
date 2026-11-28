@@ -7,8 +7,11 @@ import trimesh
 from castless.core.types import Check, ValidationReport
 
 
-def wall_thickness_samples(mesh: trimesh.Trimesh, n: int = 4000, seed: int = 0) -> np.ndarray:
-    """Cast a ray inward from sampled surface points; the hit distance is the local wall."""
+def wall_thickness_samples(mesh: trimesh.Trimesh, n: int = 4000, seed: int = 0, radial=None) -> np.ndarray:
+    """Cast a ray inward from sampled surface points; the hit distance is the local wall.
+
+    ``radial(P) -> unit vectors`` (from the arm axis) restricts samples to the inner/outer skins of
+    the shell; without it, faces of vent and slot walls would measure strut widths instead."""
     import open3d as o3d
 
     if mesh.is_empty:
@@ -19,6 +22,9 @@ def wall_thickness_samples(mesh: trimesh.Trimesh, n: int = 4000, seed: int = 0) 
     w = rng.dirichlet([1, 1, 1], len(fi))
     P = np.einsum("ij,ijk->ik", w, tri)
     N = mesh.face_normals[fi]
+    if radial is not None:
+        keep = np.abs(np.einsum("ij,ij->i", N, radial(P))) > 0.7
+        P, N = P[keep], N[keep]
     sc = o3d.t.geometry.RaycastingScene()
     sc.add_triangles(o3d.core.Tensor(mesh.vertices.astype(np.float32)), o3d.core.Tensor(mesh.faces.astype(np.uint32)))
     rays = np.hstack([P - N * 1e-3, -N]).astype(np.float32)
@@ -78,14 +84,15 @@ def repair(mesh: trimesh.Trimesh) -> tuple[trimesh.Trimesh, list[str]]:
 
 
 def validate(mesh: trimesh.Trimesh, thickness_mm: float, islands_removed: int = 0,
-             min_wall_floor: float = 1.5, try_repair: bool = True, wall_samples: int = 4000) -> tuple[trimesh.Trimesh, ValidationReport]:
+             min_wall_floor: float = 1.5, try_repair: bool = True, wall_samples: int = 4000,
+             radial=None) -> tuple[trimesh.Trimesh, ValidationReport]:
     repaired: list[str] = []
     m = mesh
     if try_repair and (not m.is_watertight or n_components(m) > 1):
         m, repaired = repair(m)
     watertight = bool(m.is_watertight)
     manifold = is_manifold(m)
-    walls = wall_thickness_samples(m, n=wall_samples)
+    walls = wall_thickness_samples(m, n=wall_samples, radial=radial)
     # knife edges where a cut (thumb capsule, vents) meets the wall obliquely give a few short rays;
     # the 5th percentile is the wall, thin_area_pct reports how much is thin
     min_wall = float(np.percentile(walls, 5)) if len(walls) else 0.0
