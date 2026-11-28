@@ -59,6 +59,23 @@ def test_top_only_scan_gets_a_realistic_width():
     assert np.ptp(pts[:, 0]) / 2 < a - 4  # what the old width (the cap's span) would have said
 
 
+def test_hand_on_the_table_gets_a_flat_base():
+    """Nothing was visible under the palm: the hand rests on the table, so its base is the table."""
+    from castless.geometry.underside import hand_floor
+
+    table_y = -15.0
+    xs, zs = np.meshgrid(np.linspace(-40, 40, 40), np.linspace(-110, 0, 50))
+    V = np.column_stack([xs.ravel(), table_y + 2 + 8 * np.cos(xs.ravel() / 40), zs.ravel()])  # a flat hand
+    Vf, Ff = hand_floor(V, table_y)
+    assert len(Ff) > 100 and np.allclose(Vf[:, 1], table_y + 0.3)
+    tri = Vf[Ff]
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    assert (n[:, 1] < 0).all()  # facing down: the outside of the base
+    area = 0.5 * np.linalg.norm(n, axis=1).sum()
+    assert 0.9 * 80 * 110 < area < 1.3 * 80 * 110  # covers the hand's footprint
+    assert len(hand_floor(V + [0, 40, 0], table_y)[1]) == 0  # lifted off the table: no base
+
+
 def test_propped_up_arm_needs_no_estimate():
     skin = _tube(0, 360, closed=True)  # swept all the way round
     p = arm_parts(skin, table_y=-100.0)

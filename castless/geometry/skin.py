@@ -37,6 +37,27 @@ def refine_table(mesh: trimesh.Trimesh, table: TablePlane, band_mm: float = 15.0
     return TablePlane(n, d, table.inlier_frac)
 
 
+def smooth_boundary(m: trimesh.Trimesh, iterations: int = 6, w: float = 0.5) -> None:
+    """Even out the scan's ragged open edges (thin parts like the thumb, seen at low depth resolution,
+    end in jagged fringes). Only boundary vertices move, each towards its two boundary neighbours."""
+    from scipy.sparse import coo_matrix
+
+    e = np.sort(m.edges, axis=1)
+    uniq, counts = np.unique(e, axis=0, return_counts=True)
+    b = uniq[counts == 1]
+    if not len(b):
+        return
+    n = len(m.vertices)
+    A = coo_matrix((np.ones(2 * len(b)), (np.r_[b[:, 0], b[:, 1]], np.r_[b[:, 1], b[:, 0]])), shape=(n, n)).tocsr()
+    deg = np.asarray(A.sum(axis=1)).ravel()
+    on = deg > 0
+    V = np.asarray(m.vertices, float).copy()
+    for _ in range(iterations):
+        mean = (A @ V)[on] / deg[on, None]
+        V[on] = (1 - w) * V[on] + w * mean
+    m.vertices = V
+
+
 def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float = 4.0,
                smooth_iters: int = 12) -> trimesh.Trimesh:
     if mesh.is_empty:
@@ -52,6 +73,7 @@ def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float 
         m = max(parts, key=lambda p: p.area)
     if smooth_iters:
         trimesh.smoothing.filter_taubin(m, lamb=0.5, nu=-0.53, iterations=smooth_iters)
+        smooth_boundary(m)
     m.fix_normals()
     return m
 

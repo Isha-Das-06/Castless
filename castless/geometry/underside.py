@@ -127,9 +127,48 @@ def _smooth_runs(zs: np.ndarray, arcs: list, trim_mm: float = 10.0, median_w: in
     return out
 
 
+def hand_floor(V: np.ndarray, table_y: float, hand_z: float = 5.0, cell: float = 2.0,
+               lift: float = 0.3) -> tuple[np.ndarray, np.ndarray]:
+    """The hand lies flat on the table, so its hidden underside is the table itself: a flat base at
+    table height under the hand's footprint (hand and thumb), seen from below as a closed palm."""
+    from scipy.ndimage import binary_closing, binary_fill_holes
+
+    H = V[V[:, 2] < hand_z]
+    if len(H) < 20 or np.percentile(H[:, 1], 2) - table_y > 10.0:
+        # no hand, or it does not rest on the table (propped up: its palm side was scanned for real)
+        return np.zeros((0, 3)), np.zeros((0, 3), np.int64)
+    x0, z0 = H[:, 0].min() - cell, H[:, 2].min() - cell
+    nx = int(np.ceil((H[:, 0].max() - x0) / cell)) + 2
+    nz = int(np.ceil((hand_z - z0) / cell)) + 2
+    occ = np.zeros((nx, nz), bool)
+    occ[((H[:, 0] - x0) / cell).astype(int), ((H[:, 2] - z0) / cell).astype(int)] = True
+    occ = binary_fill_holes(binary_closing(occ, iterations=2))
+    ii, jj = np.nonzero(occ)
+    if not len(ii):
+        return np.zeros((0, 3)), np.zeros((0, 3), np.int64)
+    corner = -np.ones((nx + 1, nz + 1), np.int64)
+    verts = []
+
+    def vid(i: int, j: int) -> int:
+        if corner[i, j] < 0:
+            corner[i, j] = len(verts)
+            verts.append((x0 + i * cell, table_y + lift, z0 + j * cell))
+        return int(corner[i, j])
+
+    faces = []
+    for i, j in zip(ii, jj):
+        a, b, c, d = vid(i, j), vid(i + 1, j), vid(i + 1, j + 1), vid(i, j + 1)
+        faces += [(a, b, c), (a, c, d)]  # normals face down (-y): the outside of a base
+    return np.array(verts, float), np.array(faces, np.int64)
+
+
 def arm_parts(skin: trimesh.Trimesh, table_y: float) -> ArmParts:
     Vs, Fs = np.asarray(skin.vertices, float), np.asarray(skin.faces, np.int64)
     Vp, Fp, centres = estimate_underside(skin, table_y)
+    Vf, Ff = hand_floor(Vs, table_y)
+    if len(Ff):
+        Fp = np.vstack([Fp, Ff + len(Vp)]) if len(Fp) else Ff
+        Vp = np.vstack([Vp, Vf]) if len(Vp) else Vf
     V = np.vstack([Vs, Vp]) if len(Vp) else Vs
     F = np.vstack([Fs, Fp + len(Vs)]) if len(Fp) else Fs
     est = np.zeros(len(V), np.float32)
