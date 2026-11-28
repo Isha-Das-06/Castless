@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 import type { CMesh } from "../net/cmesh";
 import type { HeatKind } from "./colormaps";
-import { crossfade, playGrow } from "./grow";
+import { crossfade, playGrow, playPrint } from "./grow";
 import { createHeatmapMaterial } from "./heatmapMaterial";
 import { geometryFromCmesh } from "./meshes";
 
@@ -22,7 +22,7 @@ export class SplintLayer {
   private heatKind: HeatKind = "gap";
   private wire = false;
 
-  show(cm: CMesh, opts: { grow?: boolean; heatAttr?: string; kind?: HeatKind } = {}): void {
+  show(cm: CMesh, opts: { grow?: boolean; print?: boolean; heatAttr?: string; kind?: HeatKind } = {}): void {
     const heat = createHeatmapMaterial({ color: SPLINT_WHITE, kind: opts.kind ?? this.heatKind });
     const geo = geometryFromCmesh(cm, opts.heatAttr ?? "gap_mm");
     const mesh = new THREE.Mesh(geo, heat.material);
@@ -32,10 +32,22 @@ export class SplintLayer {
     const prev = this.current;
     this.current = { mesh, heat, cm };
     this.object.add(mesh);
-    if (opts.grow) {
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (opts.grow && !reduced) {
       if (prev) this.drop(prev);
       const bb = geo.boundingBox!;
       playGrow(heat.uniforms, bb.min.z, bb.max.z);
+    } else if (opts.print && !reduced) {
+      const bb = geo.boundingBox!;
+      if (prev) {
+        // the old splint stays as a faint ghost while the new one prints up through it
+        prev.heat.material.transparent = true;
+        prev.heat.material.opacity = 0.18;
+        prev.heat.material.depthWrite = false;
+      }
+      playPrint(heat.uniforms, bb.min.y, bb.max.y, () => {
+        if (prev && this.current?.mesh !== prev.mesh) this.drop(prev);
+      });
     } else if (prev) {
       heat.material.transparent = true;
       prev.heat.material.transparent = true;

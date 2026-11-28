@@ -132,7 +132,7 @@ export class Engine {
     return true;
   }
 
-  async loadSplint(url: string, opts: { grow?: boolean; heatAttr?: string; kind?: HeatKind } = {}): Promise<boolean> {
+  async loadSplint(url: string, opts: { grow?: boolean; print?: boolean; heatAttr?: string; kind?: HeatKind } = {}): Promise<boolean> {
     const cm = await this.fetch("splint", url);
     if (!cm) return false;
     this.splint.show(cm, opts);

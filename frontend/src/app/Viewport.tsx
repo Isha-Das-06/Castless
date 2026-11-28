@@ -28,6 +28,7 @@ const VIS: Record<StepId, Vis> = {
 export let engineRef: Engine | null = null;
 
 const UNDER_STEPS = new Set<StepId>(["ready", "splint", "fit", "design"]);
+const PRINT_STEPS = new Set<StepId>(["splint", "fit", "design"]);
 
 /** Where the camera looks from for each part of the arm (ArmFrame: +y up, +z to the elbow). */
 const PART_VIEW: Record<"top" | "bottom" | "total", [number, number, number]> = {
@@ -150,7 +151,9 @@ export function Viewport() {
         lastMesh = meshUrl;
         const grow = scanId !== null && grownFor !== scanId && (s.step === "splint" || s.step === "scan");
         if (grow) grownFor = scanId;
-        void engine.loadSplint(meshUrl, { grow });
+        // the print-quality splint that ends a change builds itself up from the table, like a printer
+        const print = !grow && s.design?.quality === "final" && PRINT_STEPS.has(s.step);
+        void engine.loadSplint(meshUrl, { grow, print });
       }
       const comfortView = s.comfort && (s.step === "fit" || s.step === "design");
       if (comfortView) engine.setVisible({ splint: false, arm: true });

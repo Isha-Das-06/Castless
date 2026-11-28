@@ -18,6 +18,7 @@ export interface HeatUniforms {
   uGrowOn: { value: number };
   uSettle: { value: number };
   uBand: { value: THREE.Color };
+  uPrint: { value: number }; // 1: reveal bottom-to-top along +y (the "print" sweep), 0: along the arm
 }
 
 export function makeLut(kind: HeatKind): { tex: THREE.DataTexture; min: number; max: number } {
@@ -45,6 +46,7 @@ export function createHeatmapMaterial(opts: { color: string; opacity?: number; k
     uGrowOn: { value: 0 },
     uSettle: { value: 1 },
     uBand: { value: new THREE.Color("#F4F1EA") },
+    uPrint: { value: 0 },
   };
   const material = new THREE.MeshStandardMaterial({
     color: opts.color,
@@ -62,6 +64,7 @@ export function createHeatmapMaterial(opts: { color: string; opacity?: number; k
         `#include <common>
          attribute float aValue;
          uniform float uSettle;
+         uniform float uPrint;
          varying float vValue;
          varying float vAxis;`,
       )
@@ -69,7 +72,7 @@ export function createHeatmapMaterial(opts: { color: string; opacity?: number; k
         "#include <begin_vertex>",
         `#include <begin_vertex>
          vValue = aValue;
-         vAxis = position.z;
+         vAxis = mix(position.z, position.y, uPrint);
          transformed += normal * mix(3.0, 0.0, uSettle);`,
       );
     shader.fragmentShader = shader.fragmentShader
@@ -83,13 +86,15 @@ export function createHeatmapMaterial(opts: { color: string; opacity?: number; k
          uniform float uGrow;
          uniform float uGrowOn;
          uniform vec3 uBand;
+         uniform float uPrint;
          varying float vValue;
          varying float vAxis;`,
       )
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-         if (uGrowOn > 0.5 && vAxis < uGrow) discard;
+         if (uGrowOn > 0.5 && uPrint < 0.5 && vAxis < uGrow) discard;
+         if (uGrowOn > 0.5 && uPrint > 0.5 && vAxis > uGrow) discard;
          if (uHeat > 0.5) {
            float t = clamp((vValue - uRange.x) / (uRange.y - uRange.x), 0.0, 1.0);
            vec3 heat = texture2D(uLut, vec2(t, 0.5)).rgb;
@@ -104,9 +109,15 @@ export function createHeatmapMaterial(opts: { color: string; opacity?: number; k
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-         if (uGrowOn > 0.5) {
+         if (uGrowOn > 0.5 && uPrint < 0.5) {
            float band = 1.0 - smoothstep(0.0, 6.0, vAxis - uGrow);
            totalEmissiveRadiance += uBand * band * 0.8;
+         }
+         if (uGrowOn > 0.5 && uPrint > 0.5) {
+           // a hot nozzle line at the top edge, cooling over the last few millimetres
+           float d = uGrow - vAxis;
+           totalEmissiveRadiance += uBand * (1.0 - smoothstep(0.0, 1.2, d)) * 2.2;
+           totalEmissiveRadiance += uBand * (1.0 - smoothstep(0.0, 7.0, d)) * 0.35;
          }`,
       );
   };
