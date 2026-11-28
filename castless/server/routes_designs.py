@@ -73,7 +73,8 @@ def router(state) -> APIRouter:
         host_name = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
         local = (request.client is not None and request.client.host in ("127.0.0.1", "::1", "localhost", "testclient")
                  and host_name in ("localhost", "127.0.0.1", "::1", "testserver"))
-        return {"ips": ips, "port": config.PORT,
+        lan = config.BOUND_HOST not in ("127.0.0.1", "localhost", "::1")
+        return {"ips": ips, "port": config.PORT, "lan": lan,
                 "wifi": {"ssid": os.environ.get("CASTLESS_WIFI_SSID", ""),
                          # only the presenter laptop's own browser gets the password (for the join QR)
                          "password": os.environ.get("CASTLESS_WIFI_PASS", "") if local else "",

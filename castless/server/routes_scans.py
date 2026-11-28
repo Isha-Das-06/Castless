@@ -112,8 +112,11 @@ def router(state) -> APIRouter:
         return FileResponse(p, media_type="application/json")
 
     @r.post("/sessions/{sid}/scans/import")
-    async def import_scan(sid: str, file: UploadFile, label: str = "A"):
-        """Import a Record3D .r3d export as a new scan, then process it like a live one."""
+    async def import_scan(sid: str, file: UploadFile, label: str = "A", as_recording: bool = False):
+        """Import a Record3D .r3d export as a new scan, then process it like a live one.
+
+        ``as_recording`` (the phone upload page): keep it as a recording instead. A first scan (A)
+        becomes the one "Start scan" replays; a rescan (B) is picked up by the next rescan."""
         import tempfile
 
         from castless.capture.sources.r3d_import import import_r3d
@@ -150,6 +153,13 @@ def router(state) -> APIRouter:
 
                 shutil.rmtree(folder, ignore_errors=True)
                 raise HTTPException(422, f"could not read the export: {type(e).__name__}: {e}"[:300])
+        if as_recording:
+            name = f"{sid}/{scan_id}"
+            if label == "A":
+                state.recording = name
+            state.hub.send(state.hello())
+            return {"scan_id": scan_id, "recording": name}
+
         from castless.server.live import ScanEntry
 
         entry = ScanEntry(scan_id, folder, label, state="processing")

@@ -48,6 +48,7 @@ SLIDER_DEBOUNCE_MS = 120
 # Server
 HOST = "127.0.0.1"
 PORT = 8000
+BOUND_HOST = HOST  # what the server actually listens on (set by ``app.main``); 0.0.0.0 = reachable from phones
 WIRE_VERSION = 1
 
 # AR / download GLB budget

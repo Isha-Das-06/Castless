@@ -202,6 +202,9 @@ class State:
             out.append(f"demo/{meta.parent.parent.name}")
         return out
 
+    def hello(self) -> T.HelloMsg:
+        return T.HelloMsg(mode=self.mode, recordings=self.recordings(), recording=self.recording)
+
     def pick_recording(self, label: str) -> Optional[str]:
         """Backend replay: scan A replays the chosen recording; the rescan prefers a recording labelled B
         from the same recorded session (so a demo replays bare arm, then sleeve)."""
@@ -630,7 +633,7 @@ class State:
         await self.hub.attach(sock)
         self.ensure_session()
         snap = self.hub.snapshot()  # before hello is recorded
-        hello = self.hub.stamp(T.HelloMsg(mode=self.mode, recordings=self.recordings()))
+        hello = self.hub.stamp(self.hello())
         await sock.send_text(json.dumps(hello))
         for d in snap:  # a reloaded page picks up where the session is
             await sock.send_text(json.dumps(d))
@@ -663,7 +666,7 @@ class State:
             if cmd.recording:
                 self.resolve_recording(cmd.recording)
                 self.recording = cmd.recording
-            self.hub.send(T.HelloMsg(mode=self.mode, recordings=self.recordings()))
+            self.hub.send(self.hello())
         elif isinstance(cmd, T.ScanStartCmd):
             self.start_scan(cmd.label)
         elif isinstance(cmd, T.RescanStartCmd):

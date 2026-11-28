@@ -321,3 +321,40 @@ def test_import_r3d_over_http(server, synth_bare, tmp_path):
         assert (state.scan_folder(scan_id) / "derived/skin_world_mm.ply").exists()
     assert c.post(f"/api/sessions/{sid}/scans/import",
                   files={"file": ("x.txt", b"hello", "text/plain")}).status_code == 415
+
+
+def test_phone_upload_becomes_the_replayed_recording(server, synth_bare, tmp_path):
+    """No cable: the phone page sends a Record3D export over Wi-Fi; Start scan then replays it."""
+    from castless.capture.sources.r3d_import import write_r3d
+    from castless.core.scanio import ScanReader
+
+    c, state = server
+    page = c.get("/upload")
+    assert page.status_code == 200 and "Send a scan to the laptop" in page.text
+    write_r3d(tmp_path / "phone.r3d", ScanReader(synth_bare), every=3)
+    sid = state.ensure_session().id
+    before = state.recording
+    try:
+        with c.websocket_connect("/ws") as ws:
+            json.loads(ws.receive_text())
+            with open(tmp_path / "phone.r3d", "rb") as fh:
+                r = c.post(f"/api/sessions/{sid}/scans/import?as_recording=true&label=A",
+                           files={"file": ("phone.r3d", fh, "application/octet-stream")})
+            assert r.status_code == 200, r.text
+            name = r.json()["recording"]
+            texts, _ = recv_until(ws, lambda d: d["type"] == "hello" and d.get("recording") == name)
+            assert name in texts[-1]["recordings"]
+            assert state.pick_recording("A") == name
+            # not processed as a scan of its own: it waits to be replayed
+            assert not any(d["type"] == "scan.status" and d["scan_id"] == r.json()["scan_id"] for d in texts)
+            ws.send_text(json.dumps({"type": "scan.start", "label": "A"}))
+            texts, _ = recv_until(ws, lambda d: d["type"] == "scan.status" and d["state"] == "streaming")
+        assert len(ScanReader(state.resolve_recording(name))) > 0
+    finally:
+        state.stop_scan()
+        if state.capture is not None:
+            state.capture.t.join(60)
+        t0 = time.time()
+        while not state.jobs.idle() and time.time() - t0 < 300:  # let the short scan finish processing
+            time.sleep(0.5)
+        state.recording = before

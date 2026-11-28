@@ -21,6 +21,10 @@ Keys: `1`-`9` steps, `Space` main action, `D` live/recorded, `X` canned panic re
 `H` hand tracking (Design), `C` webcam, `F` heatmap, `P` comfort, `M` tape, `Q` AR tier, `Z` camera,
 `T` theme, `` ` `` debug, `Shift+S` record the stream.
 
+No cable? Start with `--host 0.0.0.0` (allow Python through the Windows firewall when asked), put the
+phone and laptop on the same Wi-Fi (a phone hotspot works), scan the QR on the Ready step and send the
+Record3D `.r3d` export from `/upload`. It becomes the recording that Start scan replays.
+
 Phone AR over the travel router: set `CASTLESS_WIFI_SSID` / `CASTLESS_WIFI_PASS`, open the AR step and
 scan the two QR codes (start the server with `--host 0.0.0.0`).
 

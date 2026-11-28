@@ -259,6 +259,7 @@ class HelloMsg(_Msg):
     type: Literal["hello"] = "hello"
     mode: Literal["live", "replay"]
     recordings: list[str] = Field(default_factory=list)
+    recording: Optional[str] = None  # the recording the next scan replays (None: the first one)
 
 
 class ScanStatusMsg(_Msg):

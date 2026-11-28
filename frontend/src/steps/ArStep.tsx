@@ -6,9 +6,10 @@ import { session } from "../app/session";
 import { useStore } from "../state/store";
 import { Key } from "../ui/common";
 
-interface NetInfo {
+export interface NetInfo {
   ips: string[];
   port: number;
+  lan?: boolean;
   wifi: { ssid: string; password: string; security: string };
 }
 
@@ -25,7 +26,7 @@ export function wifiPayload(ssid: string, password: string, security = "WPA"): s
   return `WIFI:T:${security};S:${esc(ssid)};P:${esc(password)};;`;
 }
 
-function Qr({ text, label }: { text: string; label: string }) {
+export function Qr({ text, label, size = 220 }: { text: string; label: string; size?: number }) {
   const [src, setSrc] = useState<string>("");
   useEffect(() => {
     QRCode.toDataURL(text, { margin: 1, width: 360, color: { dark: "#14171C", light: "#FFFFFF" } })
@@ -34,7 +35,7 @@ function Qr({ text, label }: { text: string; label: string }) {
   }, [text]);
   return (
     <figure style={{ margin: 0, textAlign: "center" }}>
-      {src && <img src={src} alt={label} style={{ width: "100%", maxWidth: 220, borderRadius: 6, background: "#fff", padding: 6 }} />}
+      {src && <img src={src} alt={label} style={{ width: "100%", maxWidth: size, borderRadius: 6, background: "#fff", padding: 6 }} />}
       <figcaption className="hint" style={{ fontFamily: "var(--mono)", fontSize: "0.75em", marginTop: "0.4em", wordBreak: "break-all" }}>
         {label}
       </figcaption>

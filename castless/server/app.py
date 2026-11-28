@@ -33,6 +33,15 @@ def create_app(stub: bool = False, data_root: Path | None = None, mode: str = "r
         app.state.castless = state
         app.include_router(build_live_router(state))
 
+    @app.get("/upload")
+    def upload_page():
+        """Phone page: send a Record3D .r3d over Wi-Fi; it becomes the recording Start scan replays."""
+        from fastapi.responses import HTMLResponse
+
+        from castless.server.upload_page import PAGE
+
+        return HTMLResponse(PAGE)
+
     @app.get("/ar/{did}")
     def ar_page(did: str):
         """Phone AR page (model-viewer). Served from the built frontend; the page reads the id from the path."""
@@ -62,6 +71,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=config.PORT)
     ap.add_argument("--live", action="store_true", help="capture from Record3D instead of replaying recordings")
     a = ap.parse_args()
+    config.BOUND_HOST, config.PORT = a.host, a.port
     uvicorn.run(create_app(stub=a.stub, mode="live" if a.live else "replay"), host=a.host, port=a.port)
 
 
