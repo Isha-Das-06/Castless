@@ -203,7 +203,25 @@ class State:
         return out
 
     def hello(self) -> T.HelloMsg:
-        return T.HelloMsg(mode=self.mode, recordings=self.recordings(), recording=self.recording)
+        return T.HelloMsg(mode=self.mode, recordings=self.recordings(),
+                          recording=self.recording or self.latest_phone_upload())
+
+    def latest_phone_upload(self) -> Optional[str]:
+        """The newest first-scan (A) recording imported from a phone, so a restart keeps replaying it."""
+        best: tuple[str, str] | None = None
+        for meta in self.root.glob("*/scans/*/meta.json"):
+            try:
+                m = json.loads(meta.read_text())
+            except (OSError, ValueError):
+                continue
+            if m.get("source") != "r3d" or m.get("label", "A") not in (None, "A"):
+                continue
+            if not (meta.parent / "frames/index.npz").exists():
+                continue
+            key = m.get("created_utc", "")
+            if best is None or key > best[0]:
+                best = (key, f"{meta.parent.parent.parent.name}/{meta.parent.name}")
+        return best[1] if best else None
 
     def pick_recording(self, label: str) -> Optional[str]:
         """Backend replay: scan A replays the chosen recording; the rescan prefers a recording labelled B
@@ -211,7 +229,7 @@ class State:
         recs = self.recordings()
         if not recs:
             return None
-        chosen = self.recording or recs[0]
+        chosen = self.recording or self.latest_phone_upload() or recs[0]
         if label == "A":
             return chosen
         group = chosen.split("/")[0]
