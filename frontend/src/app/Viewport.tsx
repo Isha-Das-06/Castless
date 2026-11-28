@@ -26,6 +26,13 @@ const VIS: Record<StepId, Vis> = {
 
 export let engineRef: Engine | null = null;
 
+/** Where the camera looks from for each part of the arm (ArmFrame: +y up, +z to the elbow). */
+const PART_VIEW: Record<"top" | "bottom" | "total", [number, number, number]> = {
+  top: [0.5, 0.75, 0.45],
+  bottom: [0.45, -0.75, 0.5],
+  total: [0.85, 0.05, 0.55],
+};
+
 export function Viewport() {
   const host = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
@@ -68,11 +75,14 @@ export function Viewport() {
         vis.old = s.rescanView === "old";
         vis.splint = s.rescanView === "new";
       }
-      // once the scan is fused the live points are cleared: show the finished arm in their place
-      if (s.step === "scan" && scan?.skinUrl && scan.state !== "streaming") {
+      // once the scan is fused the live points are cleared: show the finished arm in their place,
+      // cut to the top, the bottom (estimated where the phone could not see) or the whole arm
+      const partsView = s.step === "scan" && !!scan?.skinUrl && scan.state !== "streaming";
+      if (partsView) {
         vis.points = false;
         vis.arm = true;
       }
+      const partsUrl = partsView && s.transport === "ws" ? session.url(scan!.skinUrl!.replace(/skin\.cmesh.*$/, `parts.cmesh?part=${s.scanPart}`)) : null;
       const hasMorph = !!s.timeline?.morph_url;
       if (s.step === "timeline" && !hasMorph) vis.arm = true;
       if (s.step === "outputs") {
@@ -100,7 +110,9 @@ export function Viewport() {
         engine.setSlicerSweep(sweep);
       }
       lastView = s.step === "outputs" ? s.outputsView : null;
-      const armUrl = rescanHeat
+      const armUrl = partsUrl
+        ? partsUrl
+        : rescanHeat
         ? session.url(s.compare!.heat_url)
         : (() => {
             const u = session.url(scan?.skinUrl);
@@ -108,10 +120,12 @@ export function Viewport() {
           })();
       if (armUrl && armUrl !== lastSkin) {
         lastSkin = armUrl;
+        const part = partsUrl ? s.scanPart : null;
         void engine.loadSkin(armUrl).then(() => {
-          engine.frameArm(0.9);
+          engine.frameArm(0.9, part ? PART_VIEW[part] : undefined);
           engine.points.clear();
           if (rescanHeat) engine.arm.showHeat("dist", "dist_mm", useStore.getState().rescanView === "old" ? 0.45 : 1);
+          if (part) engine.arm.showHeat("estimated", "estimated", 1);
         });
       }
       const oldUrl = rescanHeat ? session.url(s.compare!.oldsplint_fit_url) : null;
@@ -133,6 +147,7 @@ export function Viewport() {
       engine.splint.setHeat(heatOn, "gap");
       // the old splint digs into the swollen arm: see it through a translucent arm
       if (s.step === "rescan" && s.compare) engine.arm.showHeat("dist", "dist_mm", s.rescanView === "old" ? 0.45 : 1);
+      else if (partsUrl) engine.arm.showHeat("estimated", "estimated", 1);
       else engine.arm.showHeat(comfortView ? "pressure" : null, s.comfortAfter ? "pressure" : "pressure_before");
       engine.rig.setTurntable(s.step === "ready");
       if (s.cameraPreset !== lastPreset) {

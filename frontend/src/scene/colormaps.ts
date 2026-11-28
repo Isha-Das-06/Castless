@@ -10,7 +10,7 @@ export const OKABE = {
   violet: "#A78BFA",
 } as const;
 
-export type HeatKind = "gap" | "dist" | "clearance" | "pressure" | "coverage";
+export type HeatKind = "gap" | "dist" | "clearance" | "pressure" | "coverage" | "estimated";
 
 export interface ColorStop {
   v: number;
@@ -63,6 +63,15 @@ export const SCALES: Record<HeatKind, { stops: ColorStop[]; unit: string; label:
       { v: 0, color: OKABE.green },
       { v: 0.5, color: OKABE.orange },
       { v: 1, color: OKABE.vermilion },
+    ],
+  },
+  estimated: {
+    label: "Scanned / estimated",
+    unit: "",
+    contours: false,
+    stops: [
+      { v: 0, color: "#A3ABB6" },
+      { v: 1, color: OKABE.sky },
     ],
   },
   coverage: {

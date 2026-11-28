@@ -90,6 +90,14 @@ def test_full_replay_scan_to_design(server):
         assert {"coverage", "pressure"} <= set(skin.attrs)
         scan_id = done["scan_id"]
 
+        # Scan step: top / bottom / whole arm, the hidden palm side estimated (arm flat on the table)
+        bottom = unpack_cmesh(c.get(f"/api/scans/{scan_id}/parts.cmesh?part=bottom").content)
+        top = unpack_cmesh(c.get(f"/api/scans/{scan_id}/parts.cmesh?part=top").content)
+        assert bottom.attrs["estimated"].max() == 1 and top.attrs["estimated"].max() == 0
+        under = c.get(f"/api/scans/{scan_id}/underside").json()
+        assert under["estimated_pct"] > 15 and under["scanned"] is False
+        assert c.get(f"/api/scans/{scan_id}/parts.cmesh?part=sideways").status_code == 422
+
         # slider drag: many drafts, latest wins; the last one is always answered
         for i in range(1, 8):
             p = T.DesignParams(thickness_mm=2.0 + 0.1 * i)

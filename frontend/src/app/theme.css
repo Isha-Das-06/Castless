@@ -772,3 +772,12 @@ b {
     transition: none !important;
   }
 }
+
+.swatch {
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  border-radius: 2px;
+  margin-right: 0.35em;
+  vertical-align: -0.05em;
+}

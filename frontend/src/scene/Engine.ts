@@ -197,13 +197,13 @@ export class Engine {
     if (v.unroll !== undefined) this.unroll.object.visible = v.unroll;
   }
 
-  frameArm(seconds = 0.8): void {
+  frameArm(seconds = 0.8, from?: [number, number, number]): void {
     const bb = this.arm.bounds ?? this.splint.mesh?.geometry.boundingBox;
     if (!bb) return;
     const box = bb.clone();
     box.min.multiplyScalar(0.001);
     box.max.multiplyScalar(0.001);
-    this.rig.frame(box, seconds);
+    this.rig.frame(box, seconds, from);
   }
 
   fps(): number {

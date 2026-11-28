@@ -45,10 +45,9 @@ def _longest_loop(mesh: trimesh.Trimesh, z: float) -> tuple[np.ndarray, bool] | 
     return (best, closed) if best is not None and len(best) >= 6 else None
 
 
-def complete_section(pts: np.ndarray, closed: bool, table_y: float, n_arc: int = 64) -> Polygon | None:
-    if closed:
-        poly = Polygon(pts).buffer(0)
-        return poly if poly.area > 0 else None
+def completion_arc(pts: np.ndarray, table_y: float, n_arc: int = 64) -> np.ndarray | None:
+    """The hidden part of an open section: an ellipse arc from the loop's end back to its start,
+    passing under the arm and clipped at the table. ``n_arc`` points, both loop ends included."""
     el = fit_ellipse_axis_aligned(pts)
     if el is None:
         return None
@@ -61,9 +60,18 @@ def complete_section(pts: np.ndarray, closed: bool, table_y: float, n_arc: int =
     mid = t1 + sweep / 2
     if np.sin(mid) > 0:  # that way passes over the top: go the other way round
         sweep -= 2 * np.pi
-    ts = t1 + np.linspace(0, sweep, n_arc)[1:-1]
-    arc = np.column_stack([cx + a * np.cos(ts), np.maximum(cy + b * np.sin(ts), table_y)])
-    poly = Polygon(np.vstack([pts, arc])).buffer(0)
+    ts = t1 + np.linspace(0, sweep, n_arc)
+    return np.column_stack([cx + a * np.cos(ts), np.maximum(cy + b * np.sin(ts), table_y)])
+
+
+def complete_section(pts: np.ndarray, closed: bool, table_y: float, n_arc: int = 64) -> Polygon | None:
+    if closed:
+        poly = Polygon(pts).buffer(0)
+        return poly if poly.area > 0 else None
+    arc = completion_arc(pts, table_y, n_arc)
+    if arc is None:
+        return None
+    poly = Polygon(np.vstack([pts, arc[1:-1]])).buffer(0)
     if poly.geom_type == "MultiPolygon":
         poly = max(poly.geoms, key=lambda g: g.area)
     return poly if poly.area > 0 else None

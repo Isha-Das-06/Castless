@@ -10,7 +10,14 @@ export function ReadyStep() {
   return (
     <>
       <h2>Rest your forearm on the table</h2>
-      <p className="lede">Palm down, fingers relaxed. The phone sweeps over the arm; the table hides the palm side.</p>
+      <p className="lede">Palm down, fingers relaxed. The phone sweeps slowly from the elbow to the knuckles.</p>
+      <div className="card">
+        <div className="label">Tip: scan the palm side too</div>
+        <p style={{ margin: "0.4em 0 0", fontSize: "0.92em" }}>
+          Rest the arm on two books or mugs, one under the elbow and one under the hand, then tilt the phone and sweep
+          underneath. Flat on the table also works: the hidden palm side is then estimated.
+        </p>
+      </div>
       <div className="card">
         <div className="label">System</div>
         <dl className="kv" style={{ marginTop: "0.5em" }}>

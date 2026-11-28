@@ -67,6 +67,7 @@ export interface AppState {
   webcam: boolean;
   cameraPreset: number;
   rescanView: "old" | "new";
+  scanPart: "top" | "bottom" | "total";
   morphT: number;
   comfortAfter: boolean;
   placing: string | null; // sticker design waiting for a click on the splint
@@ -126,6 +127,7 @@ const initial = () => ({
   progress: null,
   toasts: [],
   rescanView: "old" as "old" | "new",
+  scanPart: "total" as "top" | "bottom" | "total",
   morphT: 1,
   comfortAfter: true,
   placing: null as string | null,

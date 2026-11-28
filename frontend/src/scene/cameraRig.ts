@@ -37,12 +37,17 @@ export class CameraRig {
     gsap.to(this.controls.target, { x: p.target[0], y: p.target[1], z: p.target[2], duration: seconds, ease: "power2.inOut" });
   }
 
-  /** Frame a bounding box (metres). */
-  frame(box: THREE.Box3, seconds = 0.8): void {
+  /** Frame a bounding box (metres), from the current direction or from ``from`` (any length). */
+  frame(box: THREE.Box3, seconds = 0.8, from?: [number, number, number]): void {
     const c = box.getCenter(new THREE.Vector3());
     const r = box.getSize(new THREE.Vector3()).length() / 2;
-    const dir = this.camera.position.clone().sub(this.controls.target).normalize();
-    const dist = r / Math.sin(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 0.9;
+    const dir = from
+      ? new THREE.Vector3(...from).normalize()
+      : this.camera.position.clone().sub(this.controls.target).normalize();
+    // fit whichever field of view is narrower, so a tall, narrow window does not crop the arm
+    const vfov = THREE.MathUtils.degToRad(this.camera.fov);
+    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
+    const dist = (r / Math.sin(Math.min(vfov, hfov) / 2)) * 0.9;
     const pos = c.clone().add(dir.multiplyScalar(dist));
     gsap.to(this.camera.position, { x: pos.x, y: pos.y, z: pos.z, duration: seconds, ease: "power2.inOut" });
     gsap.to(this.controls.target, { x: c.x, y: c.y, z: c.z, duration: seconds, ease: "power2.inOut" });

@@ -7,6 +7,8 @@ import numpy as np
 import zipfile
 from pathlib import Path
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 
@@ -43,6 +45,40 @@ def router(state) -> APIRouter:
         return {"meta": meta, "landmarks": lm, "state": entry.state if entry else ("ready" if lm else "unknown"),
                 "coverage": entry.coverage if entry else None, "warnings": entry.warnings if entry else [],
                 "design_id": state.last_design.get(scan_id)}
+
+    parts_cache: dict[str, tuple[object, object]] = {}  # scan_id -> (context it was built from, ArmParts)
+
+    def parts_of(scan_id: str):
+        from castless.geometry.underside import arm_parts
+
+        folder_or_404(scan_id)
+        try:
+            ctx = state.context(scan_id)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(409, f"scan not processed: {e}")
+        hit = parts_cache.get(scan_id)
+        if hit is not None and hit[0] is ctx:
+            return hit[1]
+        p = arm_parts(ctx.skin_arm, ctx.table_y)
+        if len(parts_cache) >= 8:
+            parts_cache.pop(next(iter(parts_cache)))
+        parts_cache[scan_id] = (ctx, p)
+        return p
+
+    @r.get("/scans/{scan_id}/parts.cmesh")
+    def parts(scan_id: str, part: Literal["top", "bottom", "total"] = Query("total")):
+        """The scanned skin plus the estimated underside, cut to the top, the bottom or the whole arm."""
+        from castless.geometry.underside import select
+
+        V, F, est = select(parts_of(scan_id), part)
+        return Response(pack_cmesh(V, F, {"estimated": est}, kind="skin", id=f"{scan_id}_{part}"),
+                        media_type="application/octet-stream")
+
+    @r.get("/scans/{scan_id}/underside")
+    def underside(scan_id: str):
+        p = parts_of(scan_id)
+        return {"estimated_pct": p.estimated_pct, "estimated_area_cm2": p.estimated_area_cm2,
+                "scanned": p.estimated_pct < 15.0}
 
     @r.get("/scans/{scan_id}/skin.cmesh")
     def skin(scan_id: str, attrs: str = Query("coverage")):
