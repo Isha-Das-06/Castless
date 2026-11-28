@@ -52,6 +52,10 @@ def pack_point_frame(
     obs = np.clip(np.asarray(obs).reshape(-1), 0, 255).astype(np.uint8)
     if obs.shape[0] != n:
         raise ValueError("obs length must match point count")
+    ok = np.isfinite(xyz).all(axis=1)
+    if not ok.all():
+        xyz, obs = xyz[ok], obs[ok]
+        n = xyz.shape[0]
     origin = xyz.mean(axis=0) if n else np.zeros(3)
     origin = np.round(origin).astype(np.float32)
     rel = np.round(xyz - origin)

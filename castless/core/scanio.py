@@ -75,14 +75,29 @@ def load_session(sid: str, root: Path | None = None) -> SessionInfo:
 # ------------------------------------------------------------------- writer
 
 
-class ScanWriter:
-    """Writes frames as they arrive; ``close()`` writes index.npz and meta.json."""
+def _imwrite(path: Path, img: np.ndarray, params: list[int] | None = None) -> None:
+    if not cv2.imwrite(str(path), img, params or []):
+        raise OSError(f"could not write {path}")
 
-    def __init__(self, folder: Path, meta: ScanMeta):
+
+def _imread(path: Path, flags: int) -> np.ndarray:
+    img = cv2.imread(str(path), flags)
+    if img is None:
+        raise OSError(f"could not read {path}")
+    return img
+
+
+class ScanWriter:
+    """Writes frames as they arrive. meta.json is written up front and index.npz is
+    flushed every ``flush_every`` frames, so an aborted scan is still readable."""
+
+    def __init__(self, folder: Path, meta: ScanMeta, flush_every: int = 30):
         self.folder = Path(folder)
         self.meta = meta
+        self.flush_every = flush_every
         for sub in ("frames/rgb", "frames/depth", "frames/conf", "derived"):
             (self.folder / sub).mkdir(parents=True, exist_ok=True)
+        write_json(self.folder / "meta.json", self.meta.model_dump(mode="json"))
         self._t: list[float] = []
         self._T: list[np.ndarray] = []
         self._has_depth: list[bool] = []
@@ -98,16 +113,25 @@ class ScanWriter:
                   depth_mm: np.ndarray | None, conf: np.ndarray | None) -> int:
         i = len(self._t)
         if rgb is not None:
-            cv2.imwrite(str(self.folder / f"frames/rgb/{i:06d}.jpg"),
-                        cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 92])
+            _imwrite(self.folder / f"frames/rgb/{i:06d}.jpg", cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR),
+                     [cv2.IMWRITE_JPEG_QUALITY, 92])
         if depth_mm is not None:
-            cv2.imwrite(str(self.folder / f"frames/depth/{i:06d}.png"), depth_mm.astype(np.uint16))
+            _imwrite(self.folder / f"frames/depth/{i:06d}.png", depth_mm.astype(np.uint16))
         if conf is not None:
-            cv2.imwrite(str(self.folder / f"frames/conf/{i:06d}.png"), conf.astype(np.uint8))
+            _imwrite(self.folder / f"frames/conf/{i:06d}.png", conf.astype(np.uint8))
         self._t.append(float(t))
         self._T.append(np.asarray(T_wc, np.float64))
         self._has_depth.append(depth_mm is not None)
+        if self.flush_every and len(self._t) % self.flush_every == 0:
+            self._write_index()
         return i
+
+    def _write_index(self) -> None:
+        n = len(self._t)
+        np.savez(self.folder / "frames/index.npz", t=np.array(self._t),
+                 T_wc=np.array(self._T).reshape(n, 4, 4), has_depth=np.array(self._has_depth))
+        self.meta = self.meta.model_copy(update={"frame_count": n})
+        write_json(self.folder / "meta.json", self.meta.model_dump(mode="json"))
 
     def add_pose(self, t: float, T_wc: np.ndarray) -> None:
         self._hi_t.append(float(t))
@@ -118,16 +142,19 @@ class ScanWriter:
         self._events.flush()
 
     def close(self) -> ScanMeta:
-        self._events.close()
-        n = len(self._t)
-        np.savez(self.folder / "frames/index.npz", t=np.array(self._t),
-                 T_wc=np.array(self._T).reshape(n, 4, 4), has_depth=np.array(self._has_depth))
+        if not self._events.closed:
+            self._events.close()
+        self._write_index()
         if self._hi_t:
             np.savez(self.folder / "poses_hi.npz", t=np.array(self._hi_t),
                      T_wc=np.array(self._hi_T).reshape(-1, 4, 4))
-        self.meta = self.meta.model_copy(update={"frame_count": n})
-        write_json(self.folder / "meta.json", self.meta.model_dump(mode="json"))
         return self.meta
+
+    def __enter__(self) -> "ScanWriter":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
 
 # ------------------------------------------------------------------- reader
@@ -168,18 +195,20 @@ class ScanReader:
         return K
 
     def frame(self, i: int, load_rgb: bool = True) -> Frame:
+        if not 0 <= i < len(self):
+            raise IndexError(f"frame {i} out of range 0..{len(self) - 1}")
         f = self.folder / "frames"
         rgb = depth = conf = None
         if load_rgb:
             p = f / f"rgb/{i:06d}.jpg"
             if p.exists():
-                rgb = cv2.cvtColor(cv2.imread(str(p), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+                rgb = cv2.cvtColor(_imread(p, cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
         p = f / f"depth/{i:06d}.png"
         if p.exists():
-            depth = cv2.imread(str(p), cv2.IMREAD_UNCHANGED)
+            depth = _imread(p, cv2.IMREAD_UNCHANGED)
         p = f / f"conf/{i:06d}.png"
         if p.exists():
-            conf = cv2.imread(str(p), cv2.IMREAD_UNCHANGED)
+            conf = _imread(p, cv2.IMREAD_UNCHANGED)
         return Frame(i, float(self.t[i]), self.T_wc[i], rgb, depth, conf)
 
     def frames(self, load_rgb: bool = True, step: int = 1) -> Iterator[Frame]:

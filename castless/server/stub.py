@@ -218,7 +218,13 @@ def build_router() -> APIRouter:
         await send(first(T.HelloMsg))
         try:
             while True:
-                raw = await sock.receive_text()
+                msg = await sock.receive()
+                if msg["type"] == "websocket.disconnect":
+                    return
+                raw = msg.get("text")
+                if raw is None:
+                    await send(T.ErrorMsg(code="E_BAD_REQUEST", message="binary frames are not accepted"))
+                    continue
                 try:
                     cmd = T.parse_client_message(raw)
                 except ValidationError as e:

@@ -102,3 +102,9 @@ def test_schema_exports():
     for name in ("DesignParams", "DesignReadyMsg", "ValidationReport", "Comparison", "Landmarks"):
         assert name in defs
     assert "pass" in defs["ValidationReport"]["properties"]
+
+
+def test_safe_id_edge_cases():
+    assert T.is_safe_id("scan_01-a")
+    for bad in ("a\n", "CON", "nul", "../x", "", "a b", "x" * 65):
+        assert not T.is_safe_id(bad), bad

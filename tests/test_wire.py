@@ -64,3 +64,9 @@ def test_glb_is_metres():
     scene = trimesh.load(trimesh.util.wrap_as_stream(mesh_to_glb(V, F)), file_type="glb")
     ext = scene.bounds[1] - scene.bounds[0]
     assert np.allclose(ext, [0.1, 0.1, 0.1], atol=1e-6)
+
+
+def test_point_frame_drops_non_finite():
+    xyz = np.array([[0, 0, 0], [np.nan, 1, 1], [10, 10, 10]], float)
+    pf = unpack_point_frame(pack_point_frame(0, 1, xyz, np.array([1, 2, 3], np.uint8)))
+    assert pf.xyz_mm.shape == (2, 3) and list(pf.obs) == [1, 3]

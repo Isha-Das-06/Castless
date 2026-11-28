@@ -106,6 +106,8 @@ def render(scene, arm_id, T_c2w_arkit, K, wh, T_wa_mm, stickers=()):
 def make_scan(sid: str, scan_id: str, sleeve: float = 0.0, noise: float = 0.0, n_frames: int = 72,
               fps: float = 12.0, yaw_deg: float = 20.0, handedness: str = "right", root: Path | None = None,
               label: str | None = None, stickers=(), seed: int = 0, taps=()) -> Path:
+    if n_frames < 2:
+        raise ValueError("need at least 2 frames")
     rng = np.random.default_rng(seed)
     arm = SyntheticArm(sleeve_t=sleeve, handedness=handedness, stickers=list(stickers))
     T_wa = T_world_arm_default(yaw_deg=yaw_deg, sleeve_t=sleeve)

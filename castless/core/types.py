@@ -20,9 +20,12 @@ Mat4 = list[list[float]]
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
+_WIN_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
+
+
 def is_safe_id(value: str) -> bool:
     """IDs become folder names, so only a strict character set is allowed."""
-    return bool(ID_RE.match(value or ""))
+    return bool(ID_RE.fullmatch(value or "")) and value.lower() not in _WIN_RESERVED
 
 
 SafeId = Annotated[str, Field(pattern=ID_RE.pattern)]
@@ -214,9 +217,10 @@ class ScanMeta(_Model):
     created_utc: str
     display_time: Optional[str] = None
     source: Literal["record3d", "replay", "vggt", "synthetic", "r3d"]
-    depth_wh: tuple[int, int] = (256, 192)
-    rgb_wh: tuple[int, int]
-    K_rgb: list[list[float]]
+    depth_wh: tuple[Annotated[int, Field(gt=0)], Annotated[int, Field(gt=0)]] = (256, 192)
+    rgb_wh: tuple[Annotated[int, Field(gt=0)], Annotated[int, Field(gt=0)]]
+    K_rgb: Annotated[list[Annotated[list[float], Field(min_length=3, max_length=3)]],
+                     Field(min_length=3, max_length=3)]
     depth_units: Literal["mm_u16"] = "mm_u16"
     pose_conv: Literal["arkit_c2w"] = "arkit_c2w"
     frame_count: int

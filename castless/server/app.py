@@ -28,7 +28,9 @@ def create_app(stub: bool = False) -> FastAPI:
     else:
         try:
             from castless.server.live import build_live_router  # added in slice 4
-        except ImportError:
+        except ModuleNotFoundError as e:
+            if e.name != "castless.server.live":
+                raise
             from castless.server.stub import build_router as build_live_router
         app.include_router(build_live_router())
 
