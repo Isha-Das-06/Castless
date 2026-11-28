@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.npz binary
+*.npy binary
+*.task binary
+*.png binary
+*.jpg binary
+*.bin binary
+*.glb binary
+*.stl binary

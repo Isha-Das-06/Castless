@@ -79,7 +79,7 @@ class ScanContext:
     grids: dict = field(default_factory=dict)
     meshes: LRU = field(default_factory=lambda: LRU(config.MESH_LRU))
     l2: LRU = field(default_factory=lambda: LRU(32))
-    lock: threading.Lock = field(default_factory=threading.Lock)
+    lock: threading.RLock = field(default_factory=threading.RLock)
 
     @property
     def T_world_arm(self) -> np.ndarray:
@@ -97,19 +97,20 @@ class ScanContext:
         return z_min, z_max
 
     def grid(self, res: float) -> Grid:
+        """L1 grid, built once per resolution. The lock spans check-build-store so two threads never
+        build the same grid (a duplicate build would blow the regen budget)."""
         key = round(float(res), 3)
         with self.lock:
             if key in self.grids:
                 return self.grids[key]
-        z0, z1 = self.z_range()
-        coarse_res = 3.0
-        if coarse_res not in self.grids:
-            self.grids[coarse_res] = build_grid(self.skin_arm, self.prof, coarse_res, z0, z1)
-        g = self.grids[coarse_res] if key == coarse_res else build_grid(
-            self.skin_arm, self.prof, key, z0, z1, coarse=self.grids[coarse_res])
-        with self.lock:
+            z0, z1 = self.z_range()
+            coarse_res = 3.0
+            if key == coarse_res:
+                g = build_grid(self.skin_arm, self.prof, coarse_res, z0, z1)
+            else:
+                g = build_grid(self.skin_arm, self.prof, key, z0, z1, coarse=self.grid(coarse_res))
             self.grids[key] = g
-        return g
+            return g
 
     def shell_inputs(self) -> ShellInputs:
         prof = self.prof
@@ -161,8 +162,10 @@ def process_scan(folder: Path, handedness: str | None = None, emit: Emit = _noop
             skin_w, table = load_skin(folder)
         else:
             skin_w, table, _ = build_skin(folder)
-        if skin_w.is_empty or table is None:
+        if skin_w.is_empty:
             raise RuntimeError("E_LOW_COVERAGE: fusion produced no skin")
+        if table is None:
+            raise RuntimeError("E_LOW_COVERAGE: no table plane found; rest the arm on a flat table")
     with Timer(emit, "landmarks"):
         landmarks, arm, prof, table_y = lmmod.locate(folder, skin_w, table, handedness, manual=manual)
         T = np.array(arm.T_world_arm)

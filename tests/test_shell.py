@@ -141,7 +141,9 @@ def test_manual_landmark_override(ctx, synth_bare):
 
     lm = {k: list(map(float, v)) for k, v in ctx.lm.items() if k in ("wrist", "thumb_cmc", "thumb_tip", "middle_mcp")}
     lm["thumb_cmc"][0] += 2.0
-    c2 = process_scan(synth_bare, manual=lm, warm_res=None)
+    from castless.geometry.landmarks import manual_to_world
+
+    c2 = process_scan(synth_bare, manual=manual_to_world(synth_bare, lm), warm_res=None)
     assert c2.landmarks.source == "manual"
     assert abs(c2.landmarks.pts_mm.thumb_cmc[0] - (ctx.lm["thumb_cmc"][0] + 2.0)) < 1.0
     process_scan(synth_bare, force=True, warm_res=None)  # restore for other tests
@@ -183,3 +185,20 @@ def test_shell_on_analytic_skin_independent_of_fusion():
     assert np.median(wall_thickness_samples(m, 4000)) == pytest.approx(2.4, abs=0.15)
     d = signed_distance(skin, np.asarray(m.vertices))
     assert np.median(d[d < 2.2]) == pytest.approx(1.0, abs=0.15)
+
+
+def test_radial_side_comes_from_the_thumb():
+    from castless.geometry.landmarks import radial_sign
+
+    assert radial_sign({"thumb_cmc": np.array([26.0, 0, -20])}, "right") == 1.0  # measured wins
+    assert radial_sign({"thumb_cmc": np.array([-26.0, 0, -20])}, "left") == -1.0
+    assert radial_sign({}, "right") == -1.0 and radial_sign({}, "left") == 1.0
+
+
+def test_design_band_overflow_is_an_error(ctx):
+    from castless.geometry.shell import DesignLayers, shell_field
+
+    G = ctx.grid(1.0)
+    relief = np.full(len(G.idx), 4.0, np.float32)
+    with pytest.raises(ValueError, match="design band"):
+        shell_field(G, DesignParams(gap_mm=4.0, thickness_mm=5.0), ctx.shell_inputs(), DesignLayers(relief=relief))

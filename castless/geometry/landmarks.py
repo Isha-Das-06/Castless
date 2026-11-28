@@ -11,8 +11,8 @@ Sources, in order of preference:
 The ArmFrame is built from the table plane and the skin, using landmarks only for the rough
 direction and the wrist position:
   +y = table normal, +z = forearm axis (PCA of the forearm skin, pointing proximal),
-  +x = y × z (radial for a right hand; the frame stays right-handed, so a left hand's radial
-  side is -x), origin = centre of the wrist cross-section, halfway between table and dorsal top.
+  +x = y × z (right-handed; palm down the radial side is -x for a right hand and +x for a left
+  hand; ``radial_sign`` reads it from the thumb), origin = centre of the wrist cross-section, halfway between table and dorsal top.
 """
 from __future__ import annotations
 
@@ -71,8 +71,8 @@ def detect_mediapipe(reader: ScanReader, max_frames: int = 30) -> tuple[dict[str
             lm = res.hand_landmarks[0]
             dh, dw = f.depth_mm.shape
             for name, idx in MP_INDEX.items():
-                u = int(round(lm[idx].x * dw))
-                v = int(round(lm[idx].y * dh))
+                u = int(round(lm[idx].x * dw - 0.5))  # normalised coords -> integer pixel centres
+                v = int(round(lm[idx].y * dh - 0.5))
                 if not (0 <= u < dw and 0 <= v < dh):
                     continue
                 win = f.depth_mm[max(v - 1, 0):v + 2, max(u - 1, 0):u + 2].astype(float)
@@ -185,7 +185,7 @@ def build_arm_frame(skin_world: trimesh.Trimesh, table: TablePlane, lm_world: di
     V = np.asarray(skin_world.vertices)
     y = xform.unit(table.n)
     wrist = np.asarray(lm_world["wrist"], float)
-    distal = np.asarray(lm_world.get("middle_mcp", lm_world.get("index_mcp")), float)
+    distal = np.asarray(lm_world["middle_mcp"] if "middle_mcp" in lm_world else lm_world["index_mcp"], float)
     z0 = wrist - distal
     z0 = xform.unit(z0 - (z0 @ y) * y)
     # refine the axis with PCA of the forearm skin (30..150 mm proximal of the wrist), projected on the table
@@ -222,10 +222,18 @@ def build_arm_frame(skin_world: trimesh.Trimesh, table: TablePlane, lm_world: di
     return T, float(table_y - cy)
 
 
+def radial_sign(lm_arm: dict[str, np.ndarray], handedness: str) -> float:
+    """+1 if the radial (thumb) side is +x in ArmFrame. Measured from the thumb when available."""
+    for k in ("thumb_cmc", "thumb_mcp", "thumb_tip"):
+        if k in lm_arm and abs(lm_arm[k][0]) > 5.0:
+            return float(np.sign(lm_arm[k][0]))
+    return -1.0 if handedness == "right" else 1.0
+
+
 def estimate_missing(lm_arm: dict[str, np.ndarray], prof: Profile, handedness: str) -> dict[str, np.ndarray]:
     """Fill landmarks MediaPipe/manual input did not provide, from the skin profile."""
     out = dict(lm_arm)
-    rs = 1.0 if handedness == "right" else -1.0
+    rs = radial_sign(lm_arm, handedness)
     a0, cy0 = prof.at(0.0, "a"), prof.at(0.0, "cy")
     out.setdefault("wrist", np.array([0.0, 0.0, 0.0]))
     out.setdefault("radial_styloid", np.array([rs * a0, cy0, 0.0]))
@@ -266,6 +274,13 @@ def thumb_radius(V_arm: np.ndarray, lm: dict[str, np.ndarray]) -> float:
     return float(np.clip(np.median(d[near]), 6.0, 16.0))
 
 
+def manual_to_world(folder: Path, pts_arm: dict[str, list[float]]) -> dict[str, list[float]]:
+    """Manual clicks arrive in the scan's current ArmFrame; store them in world mm."""
+    af = json.loads((Path(folder) / "derived/arm_frame.json").read_text())
+    T = np.array(af["T_world_arm"])
+    return {k: xform.apply(T, np.array(v, float)[None])[0].tolist() for k, v in pts_arm.items()}
+
+
 def locate(folder: Path, skin_world: trimesh.Trimesh, table: TablePlane, handedness: str = "right",
            manual: dict[str, list[float]] | None = None):
     """Run the landmark sources and build the ArmFrame. Returns (Landmarks, ArmFrame, Profile, table_y)."""
@@ -274,7 +289,7 @@ def locate(folder: Path, skin_world: trimesh.Trimesh, table: TablePlane, handedn
     lm_world: dict[str, np.ndarray] | None = None
     manual_arm = manual
     if manual_arm is None and (Path(folder) / "derived/landmarks_manual.json").exists():
-        manual_arm = json.loads((Path(folder) / "derived/landmarks_manual.json").read_text())
+        manual_arm = json.loads((Path(folder) / "derived/landmarks_manual.json").read_text()).get("world_mm")
     if manual_arm is None:
         try:
             lm_world, conf, _ = detect_mediapipe(reader)
@@ -285,11 +300,11 @@ def locate(folder: Path, skin_world: trimesh.Trimesh, table: TablePlane, handedn
             lm_world, handedness = truth
             source, conf = "synthetic", 1.0
     if manual_arm is not None:
-        # manual points are given in the current ArmFrame of this scan (from arm_frame.json)
-        af = json.loads((Path(folder) / "derived/arm_frame.json").read_text())
-        T_old = np.array(af["T_world_arm"])
-        lm_world = {k: xform.apply(T_old, np.array(v, float)[None])[0] for k, v in manual_arm.items()}
+        # manual points are stored in world mm (see manual_to_world), so a refit frame cannot shift them
+        lm_world = {k: np.array(v, float) for k, v in manual_arm.items()}
         source, conf = "manual", 1.0
+    if "wrist" not in lm_world or not ({"middle_mcp", "index_mcp"} & set(lm_world)):
+        raise NoHandError("landmarks need the wrist and the middle or index MCP")
     T, table_y = build_arm_frame(skin_world, table, lm_world, handedness)
     Ti = xform.inv(T)
     V_arm = xform.apply(Ti, np.asarray(skin_world.vertices))

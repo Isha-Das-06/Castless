@@ -72,6 +72,12 @@ def slot_centres(p: DesignParams, z_lo: float, z_hi: float) -> list[float]:
 def shell_field(G: Grid, p: DesignParams, S: ShellInputs, L: DesignLayers | None = None) -> np.ndarray:
     """Field at the active voxels (len M)."""
     L = L or DesignLayers()
+    from castless import config
+
+    reach = p.gap_mm + p.thickness_mm + (float(L.relief.max()) if L.relief is not None and len(L.relief) else 0.0)
+    if reach > config.BAND_MAX_MM - G.res:
+        raise ValueError(f"E_BAD_REQUEST: gap + relief + thickness = {reach:.1f} mm exceeds the "
+                         f"{config.BAND_MAX_MM - G.res:.1f} mm design band")
     off = p.gap_mm + (L.relief if L.relief is not None else 0.0)
     d = G.dA
     f = np.maximum(off - d, d - (off + p.thickness_mm))

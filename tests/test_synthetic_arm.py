@@ -38,7 +38,9 @@ def test_sleeve_mesh_sections():
 
 def test_landmarks_left_mirror():
     r, l = landmarks_arm("right"), landmarks_arm("left")
-    assert r["radial_styloid"][0] > 0 and l["radial_styloid"][0] < 0
+    # right-handed ArmFrame, palm down: radial is -x for a right hand, +x for a left hand
+    assert r["radial_styloid"][0] < 0 and l["radial_styloid"][0] > 0
+    assert r["thumb_cmc"][0] < 0 and l["thumb_cmc"][0] > 0
     assert set(r) == {"wrist", "thumb_cmc", "thumb_mcp", "thumb_ip", "thumb_tip", "index_mcp", "middle_mcp",
                       "pinky_mcp", "radial_styloid", "ulnar_styloid"}
 

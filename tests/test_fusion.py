@@ -132,3 +132,40 @@ def test_point_frame_stream_from_replay(synth_bare):
     assert pf.xyz_mm.shape[0] <= 40000 and pf.obs.max() > 1
     # provisional display frame: y up, origin on the table, so no point below the table
     assert pf.xyz_mm[:, 1].min() > -1.0 and np.abs(np.median(pf.xyz_mm, 0)[[0, 2]]).max() < 60
+
+
+def test_nan_pose_is_rejected(synth_bare):
+    r = ScanReader(synth_bare)
+    fu = Fusion(r.K_depth, r.meta.depth_wh, table=TablePlane(np.array([0.0, 1.0, 0.0]), 0.0), integrate_every=1)
+    f = r.frame(5, False)
+    T = f.T_wc.copy()
+    T[0, 3] = np.nan
+    assert fu.add_frame(Frame(f.i, f.t, T, None, f.depth_mm, f.conf)) is False
+    assert fu.stats.rejected_jump == 1 and fu.stats.integrated == 0
+
+
+def test_no_table_means_no_sentinel_plane(synth_bare):
+    """Without a findable table, fusion keeps table=None and processing refuses with E_LOW_COVERAGE."""
+    r = ScanReader(synth_bare)
+    fu = Fusion(r.K_depth, r.meta.depth_wh, integrate_every=1)
+    for i in range(14):
+        f = r.frame(i, False)
+        # wipe the table: keep only pixels well above it
+        from castless.capture.fusion import backproject
+        d = f.depth_mm.copy()
+        vv, uu = np.nonzero(d > 0)
+        P = backproject(d, r.K_depth, f.T_wc)
+        d[vv[P[:, 1] < 0.015], uu[P[:, 1] < 0.015]] = 0
+        fu.add_frame(Frame(f.i, f.t, f.T_wc, None, d, f.conf))
+    fu.flush()
+    assert fu.table is None or fu.table.n @ [0, 1, 0] > 0.99  # never a fake plane
+    if fu.table is None:
+        assert fu.no_table and fu.stats.integrated > 0
+
+
+def test_k_depth_scaling_keeps_pixel_centres():
+    from castless.core.scanio import scale_K
+
+    K = np.array([[500.0, 0, 319.5], [0, 500.0, 239.5], [0, 0, 1]])
+    Kd = scale_K(K, 0.4)
+    assert Kd[0, 2] == pytest.approx(127.5) and Kd[1, 2] == pytest.approx(95.5) and Kd[0, 0] == 200

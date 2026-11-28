@@ -30,7 +30,7 @@ TABLE_RGB = np.array([92, 94, 100], np.float32)
 def K_for(wh, hfov_deg=62.0) -> np.ndarray:
     w, h = wh
     f = (w / 2) / np.tan(np.radians(hfov_deg) / 2)
-    return np.array([[f, 0, w / 2], [0, f, h / 2], [0, 0, 1.0]])
+    return np.array([[f, 0, (w - 1) / 2], [0, f, (h - 1) / 2], [0, 0, 1.0]])  # integer pixel centres
 
 
 def look_at_arkit(eye, target, up_hint) -> np.ndarray:
@@ -104,7 +104,7 @@ def render(scene, arm_id, T_c2w_arkit, K, wh, T_wa_mm, stickers=()):
 
 
 def make_scan(sid: str, scan_id: str, sleeve: float = 0.0, noise: float = 0.0, n_frames: int = 72,
-              fps: float = 12.0, yaw_deg: float = 20.0, handedness: str = "right", root: Path | None = None,
+              fps: float = 12.0, yaw_deg: float = 20.0, handedness: str = "left", root: Path | None = None,
               label: str | None = None, stickers=(), seed: int = 0, taps=()) -> Path:
     if n_frames < 2:
         raise ValueError("need at least 2 frames")
@@ -176,7 +176,7 @@ def main() -> None:
     ap.add_argument("--noise", type=float, default=0.0, help="depth noise sigma, mm")
     ap.add_argument("--frames", type=int, default=72)
     ap.add_argument("--yaw", type=float, default=20.0)
-    ap.add_argument("--hand", choices=["right", "left"], default="right")
+    ap.add_argument("--hand", choices=["right", "left"], default="left")
     ap.add_argument("--label", choices=["A", "B"], default=None)
     a = ap.parse_args()
     out = make_scan(a.sid, a.scan_id, a.sleeve, a.noise, a.frames, yaw_deg=a.yaw, handedness=a.hand, label=a.label)

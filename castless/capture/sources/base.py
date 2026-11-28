@@ -28,9 +28,11 @@ class FrameSource(ABC):
 
     @property
     def K_depth(self) -> np.ndarray:
-        K = np.array(self.K_rgb, float).copy()
-        K[:2] *= self.depth_wh[0] / self.rgb_wh[0]
-        return K
+        from castless.core.scanio import scale_K
+
+        if not self.rgb_wh[0]:
+            raise RuntimeError("intrinsics unknown until the first frame")
+        return scale_K(self.K_rgb, self.depth_wh[0] / self.rgb_wh[0])
 
     @abstractmethod
     def start(self) -> None: ...

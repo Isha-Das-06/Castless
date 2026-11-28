@@ -73,13 +73,16 @@ def router(state) -> APIRouter:
             clean[k] = [float(c) for c in v]
         if not {"wrist", "thumb_cmc", "middle_mcp"} <= set(clean):
             raise HTTPException(422, "need at least wrist, thumb_cmc and middle_mcp")
+        from castless.geometry.landmarks import manual_to_world
         from castless.pipeline import process_scan
 
+        state.context(scan_id)  # the clicks are in this scan's current ArmFrame
+        world = manual_to_world(folder, clean)
         try:
-            ctx = process_scan(folder, manual=clean)
+            ctx = process_scan(folder, manual=world)
         except Exception as e:  # noqa: BLE001
             raise HTTPException(422, f"could not apply landmarks: {e}")
-        write_json(folder / "derived/landmarks_manual.json", clean)
+        write_json(folder / "derived/landmarks_manual.json", {"world_mm": world, "arm_mm_at_entry": clean})
         state.contexts[scan_id] = ctx
         state.hub.send(T.LandmarksMsg(scan_id=scan_id, pts_mm=ctx.landmarks.pts_mm, forearm_axis=(0.0, 0.0, 1.0)))
         return ctx.landmarks.model_dump(mode="json")

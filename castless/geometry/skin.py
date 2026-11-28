@@ -15,7 +15,7 @@ def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float 
     if mesh.is_empty:
         return mesh
     m = mesh.copy()
-    if table is not None and table.d < 100:  # a real plane (the fallback is 1 km below)
+    if table is not None:
         h = (m.vertices / 1000.0) @ table.n + table.d
         keep_v = h * 1000.0 >= clear_mm
         m.update_faces(keep_v[m.faces].all(axis=1))

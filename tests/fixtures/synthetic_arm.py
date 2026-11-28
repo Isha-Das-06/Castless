@@ -1,6 +1,8 @@
 """Analytic arm with known volume, landmarks and sleeve ground truth (plan section 11).
 
-ArmFrame (mm): origin at the wrist crease, +z proximal, +y dorsal, +x radial (right hand).
+ArmFrame (mm): origin at the wrist crease, +z proximal, +y dorsal, +x = y × z (right-handed).
+Palm down, the thumb (radial side) is at +x for a LEFT hand and at -x for a right hand, so the
+default arm here is a left hand; ``handedness="right"`` mirrors it.
 
 * Forearm, z in [0, 200]: elliptical frustum, wrist a=30 / b=20, proximal a=40 / b=30.
   ``a`` is the radial-ulnar half width (x), ``b`` the dorsal-volar half height (y).
@@ -41,7 +43,7 @@ THUMB_TIP = np.array([56.0, -8.0, -78.0])
 THUMB_R = 9.0
 
 
-def landmarks_arm(handedness: str = "right") -> dict[str, list[float]]:
+def landmarks_arm(handedness: str = "left") -> dict[str, list[float]]:
     lm = {
         "wrist": [0.0, 0.0, 0.0],
         "radial_styloid": [30.0, 0.0, 0.0],
@@ -54,7 +56,7 @@ def landmarks_arm(handedness: str = "right") -> dict[str, list[float]]:
         "middle_mcp": [8.0, -3.0, -88.0],
         "pinky_mcp": [-30.0, -6.0, -80.0],
     }
-    if handedness == "left":
+    if handedness == "right":
         lm = {k: [-v[0], v[1], v[2]] for k, v in lm.items()}
     return lm
 
@@ -100,7 +102,7 @@ def mean_radius(z) -> np.ndarray:
 @dataclass
 class SyntheticArm:
     sleeve_t: float = 0.0
-    handedness: str = "right"
+    handedness: str = "left"
     dz: float = 2.0
     n_theta: int = 144
     stickers: list = field(default_factory=list)  # [(pos_arm_mm, rgb, radius_mm)]
@@ -179,7 +181,7 @@ class SyntheticArm:
         out = arm.to_mesh()
         V = np.asarray(out.vert_properties)[:, :3].astype(np.float64)
         F = np.asarray(out.tri_verts).astype(np.int64)
-        if self.handedness == "left":
+        if self.handedness == "right":
             V[:, 0] *= -1
             F = F[:, ::-1]
         return trimesh.Trimesh(V, F, process=True)

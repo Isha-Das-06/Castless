@@ -215,10 +215,7 @@ class ScanReader:
     @property
     def K_depth(self) -> np.ndarray:
         """``K_rgb`` scaled by depth_w / rgb_w (section 5.1)."""
-        K = self.K_rgb.copy()
-        s = self.meta.depth_wh[0] / self.meta.rgb_wh[0]
-        K[:2] *= s
-        return K
+        return scale_K(self.K_rgb, self.meta.depth_wh[0] / self.meta.rgb_wh[0])
 
     def frame(self, i: int, load_rgb: bool = True) -> Frame:
         if not 0 <= i < len(self):
@@ -258,6 +255,16 @@ class ScanReader:
         d = self.folder / "derived"
         d.mkdir(exist_ok=True)
         return d / name
+
+
+def scale_K(K: np.ndarray, s: float) -> np.ndarray:
+    """Intrinsics for an image resized by ``s`` with pixel centres at integer coordinates."""
+    K = np.array(K, float).copy()
+    K[0, 0] *= s
+    K[1, 1] *= s
+    K[0, 2] = (K[0, 2] + 0.5) * s - 0.5
+    K[1, 2] = (K[1, 2] + 0.5) * s - 0.5
+    return K
 
 
 def arkit_to_cv(T_arkit: np.ndarray) -> np.ndarray:

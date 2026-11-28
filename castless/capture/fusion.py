@@ -53,9 +53,11 @@ def backproject(depth_mm: np.ndarray, K: np.ndarray, T_wc_arkit: np.ndarray, mas
     return P @ T[:3, :3].T + T[:3, 3]
 
 
-def fit_table(points_m: np.ndarray, dist_m: float = 0.003, up=(0.0, 1.0, 0.0), min_dot: float = 0.9,
-              tries: int = 4) -> TablePlane | None:
-    """RANSAC the dominant near-horizontal plane; it must have most points above it."""
+def fit_table(points_m: np.ndarray, dist_m: float = 0.003, up=(0.0, 1.0, 0.0), min_dot: float = 0.97,
+              tries: int = 4, max_below: float = 0.05) -> TablePlane | None:
+    """RANSAC a near-horizontal plane (ARKit +y is gravity-up) with almost nothing below it.
+
+    The second test rejects planes fitted to the top of the arm, which have the rest of the arm below."""
     import open3d as o3d
 
     up = np.asarray(up, float)
@@ -70,7 +72,8 @@ def fit_table(points_m: np.ndarray, dist_m: float = 0.003, up=(0.0, 1.0, 0.0), m
         n, d = n / s, d / s
         if n @ up < 0:
             n, d = -n, -d
-        if n @ up >= min_dot:
+        below = float(((points_m @ n + d) < -3 * dist_m).mean())
+        if n @ up >= min_dot and below <= max_below:
             return TablePlane(n, float(d), len(inl) / len(points_m))
         pts = np.delete(pts, inl, axis=0)
     return None
@@ -108,6 +111,7 @@ class Fusion:
         self._last_t: float | None = None
         self._intr = o3c.Tensor(self.K, o3c.Dtype.Float64)
         self.counts = CountGrid(config.COVERAGE_VOXEL_MM)
+        self.no_table = False
         self.display_origin_mm: np.ndarray | None = None
         self.vbg = o3d.t.geometry.VoxelBlockGrid(
             attr_names=("tsdf", "weight"), attr_dtypes=(o3c.float32, o3c.float32), attr_channels=((1), (1)),
@@ -142,6 +146,9 @@ class Fusion:
         self.stats.seen += 1
         if f.depth_mm is None:
             return False
+        if not np.isfinite(f.T_wc).all():  # tracking lost
+            self.stats.rejected_jump += 1
+            return False
         if self._is_jump(f):
             self.stats.rejected_jump += 1
             self._last_T, self._last_t = f.T_wc, f.t
@@ -149,7 +156,7 @@ class Fusion:
         self._last_T, self._last_t = f.T_wc, f.t
         if (self.stats.seen - 1) % self.integrate_every:
             return False
-        if self.table is None:
+        if self.table is None and not self.no_table:
             self._pending.append(f)
             if len(self._pending) >= 3:
                 self._estimate_table()
@@ -165,11 +172,10 @@ class Fusion:
             if len(self._pending) < 12:
                 return
             self.stats.warnings.append("no table plane found; fusing everything")
-            self.table = None
+            self.no_table = True
             pend, self._pending = self._pending, []
             for f in pend:
                 self._integrate(f, use_table=False)
-            self.table = TablePlane(np.array([0.0, 1.0, 0.0]), 1e3)  # far below: keeps all
             return
         pend, self._pending = self._pending, []
         for f in pend:
@@ -241,7 +247,7 @@ class Fusion:
             if len(P) == 0:
                 return T
             c = np.median(P, axis=0)
-            if self.table is not None and self.table.d < 100:
+            if self.table is not None:
                 n = self.table.n
                 c = c - (c / 1000.0 @ n + self.table.d) * 1000.0 * n
             self.display_origin_mm = c
@@ -266,15 +272,17 @@ class Fusion:
 
 def fuse_source(source, fusion: Fusion | None = None, on_frame=None) -> Fusion:
     """Run a whole source through fusion. ``on_frame(i, fusion)`` is called after each frame."""
-    if fusion is None:
-        fusion = Fusion(source.K_depth, source.depth_wh)
-    source.start()
+    source.start()  # live sources only know their intrinsics after start / the first frame
     try:
         for i, f in enumerate(source.frames()):
+            if fusion is None:
+                fusion = Fusion(source.K_depth, source.depth_wh)
             fusion.add_frame(f)
             if on_frame:
                 on_frame(i, fusion)
     finally:
         source.stop()
+    if fusion is None:
+        raise RuntimeError("E_LOW_COVERAGE: the source produced no frames")
     fusion.flush()
     return fusion

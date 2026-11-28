@@ -1,8 +1,10 @@
 """The Castless contract (plan section 5).
 
 Every geometry value on the wire is float32 millimetres in ArmFrame:
-origin at the wrist crease, +z proximal, +y dorsal (table normal), +x radial
-(mirrored for a left hand).
+origin at the wrist crease, +z proximal, +y dorsal (table normal), +x = y × z.
+The frame is always right-handed so exported meshes are never mirrored; palm down, the radial
+(thumb) side is -x for a right hand and +x for a left hand. Code finds the radial side from the
+thumb landmark, never from the sign of x.
 
 These pydantic models are exported to JSON Schema by ``scripts/export_schema.py``
 and turned into ``frontend/src/net/protocol.gen.ts``.
