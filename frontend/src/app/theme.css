@@ -957,8 +957,12 @@ b {
 }
 .view-toggle {
   position: absolute;
-  left: 50%;
-  bottom: 1em;
-  transform: translateX(-50%);
+  left: 0.9em;
+  top: 2.3em;
   z-index: 5;
+  font-size: 0.85em;
+  padding: 0.35em 0.8em;
+}
+.view-toggle.on {
+  left: calc(50% + 0.9em); /* in the 3D pane, clear of the video's controls */
 }

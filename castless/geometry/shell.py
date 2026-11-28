@@ -89,7 +89,11 @@ def shell_field(G: Grid, p: DesignParams, S: ShellInputs, L: DesignLayers | None
     p0, n = mcp_plane(S.lm, p.distal.plane_offset_mm)
     f = np.maximum(f, (G.P - p0) @ n)
     if p.thumb.mode == "cutout":
-        f = np.maximum(f, -_capsule_sdf(G.P, S.lm["thumb_cmc"], S.lm["thumb_ip"], S.thumb_r + p.thumb.clearance_mm))
+        # base to just past the tip: stopping at the IP joint left thin loops of splint around the end
+        # of the thumb on a real scan (the thumb tip lies proximal of the distal trim)
+        a, tip = S.lm["thumb_cmc"], S.lm["thumb_tip"]
+        b = tip + 0.25 * (tip - a)
+        f = np.maximum(f, -_capsule_sdf(G.P, a, b, max(S.thumb_r + p.thumb.clearance_mm, 13.0)))
     # strap slots, a slot_w wide and slot_len long box in (z, s), 7 mm inside each arc edge
     if p.straps.count > 0:
         R = S.R_of_z(G.z)
