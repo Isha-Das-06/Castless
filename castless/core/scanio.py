@@ -1,0 +1,210 @@
+"""Scan folder I/O (plan section 5.1).
+
+``data/sessions/{sid}/scans/{scan_id}/`` holds meta.json, frames/{rgb,depth,conf},
+frames/index.npz, poses_hi.npz, events.jsonl and derived/. Live capture writes it,
+replay reads exactly the same layout.
+"""
+from __future__ import annotations
+
+import json
+import secrets
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterator
+
+import cv2
+import numpy as np
+
+from castless import config
+from castless.core.types import ScanMeta, SessionInfo, is_safe_id
+
+
+def new_id(prefix: str) -> str:
+    return f"{prefix}_{time.strftime('%Y%m%d_%H%M%S')}_{secrets.token_hex(3)}"
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _check_id(value: str) -> str:
+    if not is_safe_id(value):
+        raise ValueError(f"unsafe id: {value!r}")
+    return value
+
+
+def session_dir(sid: str, root: Path | None = None) -> Path:
+    return (root or config.SESSIONS_DIR) / _check_id(sid)
+
+
+def scan_dir(sid: str, scan_id: str, root: Path | None = None) -> Path:
+    return session_dir(sid, root) / "scans" / _check_id(scan_id)
+
+
+def design_dir(sid: str, did: str, root: Path | None = None) -> Path:
+    return session_dir(sid, root) / "designs" / _check_id(did)
+
+
+def write_json(path: Path, obj) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=2))
+    tmp.replace(path)
+
+
+def read_json(path: Path):
+    return json.loads(Path(path).read_text())
+
+
+def create_session(label: str = "", handedness: str = "right", sid: str | None = None,
+                   root: Path | None = None) -> SessionInfo:
+    info = SessionInfo(id=sid or new_id("s"), label=label, handedness=handedness, created=utc_now())
+    d = session_dir(info.id, root)
+    (d / "scans").mkdir(parents=True, exist_ok=True)
+    (d / "designs").mkdir(parents=True, exist_ok=True)
+    write_json(d / "session.json", info.model_dump(mode="json"))
+    return info
+
+
+def load_session(sid: str, root: Path | None = None) -> SessionInfo:
+    return SessionInfo.model_validate(read_json(session_dir(sid, root) / "session.json"))
+
+
+# ------------------------------------------------------------------- writer
+
+
+class ScanWriter:
+    """Writes frames as they arrive; ``close()`` writes index.npz and meta.json."""
+
+    def __init__(self, folder: Path, meta: ScanMeta):
+        self.folder = Path(folder)
+        self.meta = meta
+        for sub in ("frames/rgb", "frames/depth", "frames/conf", "derived"):
+            (self.folder / sub).mkdir(parents=True, exist_ok=True)
+        self._t: list[float] = []
+        self._T: list[np.ndarray] = []
+        self._has_depth: list[bool] = []
+        self._hi_t: list[float] = []
+        self._hi_T: list[np.ndarray] = []
+        self._events = open(self.folder / "events.jsonl", "a", encoding="utf-8")
+
+    @property
+    def count(self) -> int:
+        return len(self._t)
+
+    def add_frame(self, t: float, T_wc: np.ndarray, rgb: np.ndarray | None,
+                  depth_mm: np.ndarray | None, conf: np.ndarray | None) -> int:
+        i = len(self._t)
+        if rgb is not None:
+            cv2.imwrite(str(self.folder / f"frames/rgb/{i:06d}.jpg"),
+                        cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 92])
+        if depth_mm is not None:
+            cv2.imwrite(str(self.folder / f"frames/depth/{i:06d}.png"), depth_mm.astype(np.uint16))
+        if conf is not None:
+            cv2.imwrite(str(self.folder / f"frames/conf/{i:06d}.png"), conf.astype(np.uint8))
+        self._t.append(float(t))
+        self._T.append(np.asarray(T_wc, np.float64))
+        self._has_depth.append(depth_mm is not None)
+        return i
+
+    def add_pose(self, t: float, T_wc: np.ndarray) -> None:
+        self._hi_t.append(float(t))
+        self._hi_T.append(np.asarray(T_wc, np.float64))
+
+    def add_event(self, event: dict) -> None:
+        self._events.write(json.dumps(event) + "\n")
+        self._events.flush()
+
+    def close(self) -> ScanMeta:
+        self._events.close()
+        n = len(self._t)
+        np.savez(self.folder / "frames/index.npz", t=np.array(self._t),
+                 T_wc=np.array(self._T).reshape(n, 4, 4), has_depth=np.array(self._has_depth))
+        if self._hi_t:
+            np.savez(self.folder / "poses_hi.npz", t=np.array(self._hi_t),
+                     T_wc=np.array(self._hi_T).reshape(-1, 4, 4))
+        self.meta = self.meta.model_copy(update={"frame_count": n})
+        write_json(self.folder / "meta.json", self.meta.model_dump(mode="json"))
+        return self.meta
+
+
+# ------------------------------------------------------------------- reader
+
+
+@dataclass
+class Frame:
+    i: int
+    t: float
+    T_wc: np.ndarray  # ARKit camera-to-world, metres
+    rgb: np.ndarray | None
+    depth_mm: np.ndarray | None
+    conf: np.ndarray | None
+
+
+class ScanReader:
+    def __init__(self, folder: Path):
+        self.folder = Path(folder)
+        self.meta = ScanMeta.model_validate(read_json(self.folder / "meta.json"))
+        idx = np.load(self.folder / "frames/index.npz")
+        self.t = idx["t"]
+        self.T_wc = idx["T_wc"]
+        self.has_depth = idx["has_depth"]
+
+    def __len__(self) -> int:
+        return len(self.t)
+
+    @property
+    def K_rgb(self) -> np.ndarray:
+        return np.array(self.meta.K_rgb, np.float64)
+
+    @property
+    def K_depth(self) -> np.ndarray:
+        """``K_rgb`` scaled by depth_w / rgb_w (section 5.1)."""
+        K = self.K_rgb.copy()
+        s = self.meta.depth_wh[0] / self.meta.rgb_wh[0]
+        K[:2] *= s
+        return K
+
+    def frame(self, i: int, load_rgb: bool = True) -> Frame:
+        f = self.folder / "frames"
+        rgb = depth = conf = None
+        if load_rgb:
+            p = f / f"rgb/{i:06d}.jpg"
+            if p.exists():
+                rgb = cv2.cvtColor(cv2.imread(str(p), cv2.IMREAD_COLOR), cv2.COLOR_BGR2RGB)
+        p = f / f"depth/{i:06d}.png"
+        if p.exists():
+            depth = cv2.imread(str(p), cv2.IMREAD_UNCHANGED)
+        p = f / f"conf/{i:06d}.png"
+        if p.exists():
+            conf = cv2.imread(str(p), cv2.IMREAD_UNCHANGED)
+        return Frame(i, float(self.t[i]), self.T_wc[i], rgb, depth, conf)
+
+    def frames(self, load_rgb: bool = True, step: int = 1) -> Iterator[Frame]:
+        for i in range(0, len(self), step):
+            yield self.frame(i, load_rgb)
+
+    def events(self) -> list[dict]:
+        p = self.folder / "events.jsonl"
+        if not p.exists():
+            return []
+        return [json.loads(line) for line in p.read_text().splitlines() if line.strip()]
+
+    def poses_hi(self) -> tuple[np.ndarray, np.ndarray] | None:
+        p = self.folder / "poses_hi.npz"
+        if not p.exists():
+            return None
+        z = np.load(p)
+        return z["t"], z["T_wc"]
+
+    def derived(self, name: str) -> Path:
+        d = self.folder / "derived"
+        d.mkdir(exist_ok=True)
+        return d / name
+
+
+def arkit_to_cv(T_arkit: np.ndarray) -> np.ndarray:
+    """ARKit c2w (y up, -z forward) to OpenCV c2w (y down, +z forward)."""
+    return np.asarray(T_arkit) @ np.diag([1.0, -1.0, -1.0, 1.0])
