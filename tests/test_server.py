@@ -94,6 +94,8 @@ def test_full_replay_scan_to_design(server):
         bottom = unpack_cmesh(c.get(f"/api/scans/{scan_id}/parts.cmesh?part=bottom").content)
         top = unpack_cmesh(c.get(f"/api/scans/{scan_id}/parts.cmesh?part=top").content)
         assert bottom.attrs["estimated"].max() == 1 and top.attrs["estimated"].max() == 0
+        q = {ch["id"]: ch for ch in c.get(f"/api/scans/{scan_id}/quality").json()["checks"]}
+        assert {"sides", "length"} <= set(q) and all(ch["tip"] for ch in q.values())
         under = c.get(f"/api/scans/{scan_id}/underside").json()
         assert under["estimated_pct"] > 15 and under["scanned"] is False
         assert c.get(f"/api/scans/{scan_id}/parts.cmesh?part=sideways").status_code == 422

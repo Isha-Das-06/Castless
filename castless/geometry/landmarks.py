@@ -333,7 +333,11 @@ def locate(folder: Path, skin_world: trimesh.Trimesh, table: TablePlane, handedn
     V_arm = xform.apply(Ti, np.asarray(skin_world.vertices))
     lm_arm = {k: xform.apply(Ti, v[None])[0] for k, v in lm_world.items()}
     prof = compute_profile(V_arm, table_y, thumb_z=lm_arm.get("thumb_cmc", [0, 0, 0])[2])
+    seen = set(lm_arm)
     lm_arm = estimate_missing(lm_arm, prof, handedness)
+    d = Path(folder) / "derived"
+    if d.exists():  # which points were estimated rather than seen (scan-quality checks)
+        (d / "landmarks_estimated.json").write_text(json.dumps(sorted(set(lm_arm) - seen)))
     landmarks = to_landmarks(lm_arm, source, conf)
     keep = (prof.z >= 0) & (prof.z <= 200)
     arm = ArmFrame(T_world_arm=T.tolist(), crease_z=0.0, handedness=handedness,

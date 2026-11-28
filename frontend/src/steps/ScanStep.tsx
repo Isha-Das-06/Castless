@@ -63,6 +63,46 @@ function ArmParts({ scanId }: { scanId: string }) {
   );
 }
 
+interface QualityCheck {
+  id: string;
+  label: string;
+  ok: boolean;
+  value: string;
+  tip: string;
+}
+
+/** After a scan: what was good, what to redo, and how. */
+function ScanQuality({ scanId }: { scanId: string }) {
+  const [checks, setChecks] = useState<QualityCheck[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(session.url(`/api/scans/${scanId}/quality`) ?? "")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => live && setChecks(j?.checks ?? null))
+      .catch(() => live && setChecks(null));
+    return () => {
+      live = false;
+    };
+  }, [scanId]);
+  if (!checks) return null;
+  const bad = checks.filter((c) => !c.ok);
+  return (
+    <div className="card">
+      <div className="label">Scan quality · {bad.length ? `${bad.length} to improve` : "good"}</div>
+      <ul className="checks quality">
+        {checks.map((c) => (
+          <li key={c.id} className={c.ok ? "" : "warn"}>
+            <span>
+              {c.label} <span className="hint">{c.value}</span>
+              {!c.ok && <span className="tip">{c.tip}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ScanStep() {
   const scan = useStore((s) => (s.scanA ? s.scans[s.scanA] : null));
   const scanId = useStore((s) => s.scanA);
@@ -92,6 +132,7 @@ export function ScanStep() {
       <div className="prompt" aria-live="polite">
         {prompt}
       </div>
+      {scan?.state === "ready" && scan.skinUrl && scanId && transport === "ws" && <ScanQuality scanId={scanId} />}
       {scan?.state === "ready" && scan.skinUrl && scanId && transport === "ws" && <ArmParts scanId={scanId} />}
       <div className="card" style={{ display: "grid", gap: "0.6em" }}>
         <div className="label">Coverage by region</div>

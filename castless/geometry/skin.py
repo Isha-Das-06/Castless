@@ -84,4 +84,8 @@ def build_skin(scan_folder: Path, fusion: Fusion | None = None, on_frame=None, s
     skin = clean_skin(raw, table)
     if save:
         save_skin(scan_folder, skin, table)
+        st = fusion.stats
+        (Path(scan_folder) / "derived/fusion_stats.json").write_text(json.dumps(
+            {"seen": st.seen, "integrated": st.integrated, "rejected_empty": st.rejected_empty,
+             "rejected_jump": st.rejected_jump}))
     return skin, table, fusion

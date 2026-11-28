@@ -74,6 +74,18 @@ def router(state) -> APIRouter:
         return Response(pack_cmesh(V, F, {"estimated": est}, kind="skin", id=f"{scan_id}_{part}"),
                         media_type="application/octet-stream")
 
+    @r.get("/scans/{scan_id}/quality")
+    def quality(scan_id: str):
+        """Plain scan-quality checks, each with a fix (sides covered, length, distance, hand, thumb)."""
+        from castless.geometry.quality import scan_quality
+
+        folder_or_404(scan_id)
+        try:
+            ctx = state.context(scan_id)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(409, f"scan not processed: {e}")
+        return {"checks": scan_quality(ctx)}
+
     @r.get("/scans/{scan_id}/underside")
     def underside(scan_id: str):
         p = parts_of(scan_id)

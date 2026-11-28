@@ -847,3 +847,15 @@ b {
     background: transparent;
   }
 }
+
+/* scan quality */
+.checks li.warn::after {
+  content: "IMPROVE";
+  color: var(--orange);
+}
+.checks.quality .tip {
+  display: block;
+  font-size: 0.85em;
+  color: var(--orange);
+  margin-top: 0.15em;
+}
