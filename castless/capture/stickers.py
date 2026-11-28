@@ -125,6 +125,10 @@ def detect_marker_strokes(skin_arm: trimesh.Trimesh, colors: np.ndarray, prof, r
     dark = seen & (hsv[:, 2] < max_val) & (hsv[:, 1] < max_sat)
     if dark.sum() < 10:
         return []
+    # Pen lines are thin: a quarter of the arm "dark" is a sleeve or a shadow, not a drawing (a real
+    # rescan in a grey sweater spent 43 s tracing its knit as strokes).
+    if dark.sum() > 0.25 * max(int(seen.sum()), 1):
+        return []
     V = np.asarray(skin_arm.vertices)[dark]
     z = V[:, 2]
     th = np.arctan2(V[:, 0] - prof.at(z, "cx"), V[:, 1] - prof.at(z, "cy"))

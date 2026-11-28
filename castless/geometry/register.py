@@ -54,27 +54,36 @@ def _tukey(r: np.ndarray, k: float) -> np.ndarray:
 
 def icp_offset(src: np.ndarray, tgt: np.ndarray, tgt_n: np.ndarray, T0: np.ndarray,
                schedule=(20.0, 10.0, 5.0), iters: int = 12, k: float = 2.0, solve_offset: bool = True,
-               prior_T: np.ndarray | None = None, prior_w: float = 0.0):
-    """Point-to-plane ICP, 4 rigid DOF (yaw, tx, ty, tz) + uniform normal offset s.
+               prior_T: np.ndarray | None = None, prior_w: float = 0.0, regions: np.ndarray | None = None,
+               fit_mask: np.ndarray | None = None):
+    """Point-to-plane ICP, 4 rigid DOF (yaw, tx, ty, tz) + a normal offset per region.
 
-    Returns (T, s, rmse, fitness)."""
+    ``regions`` labels each source point (0..R-1) with its own offset: swelling (or a sleeve) is not
+    uniform, the hand often stays as it was while the forearm grows, and one shared offset made a
+    real sleeved rescan fail the fit (fitness 0.42) and fall back to the landmark-only prior.
+    ``fit_mask`` picks the source points the final rmse / fitness are judged on (default: all).
+    Returns (T, s, rmse, fitness) with ``s`` the offset of the last region (the forearm)."""
     tree = cKDTree(tgt)
     T = T0.copy()
-    s = 0.0
-    n_par = 5 if solve_offset else 4
+    reg_id = np.zeros(len(src), int) if regions is None else np.asarray(regions, int)
+    n_reg = int(reg_id.max()) + 1 if len(reg_id) else 1
+    s = np.zeros(n_reg)
+    n_par = 4 + (n_reg if solve_offset else 0)
     for max_corr in schedule:
         for _ in range(iters):
             P = xform.apply(T, src)
-            d, j = tree.query(P, distance_upper_bound=max_corr + abs(s))
+            d, j = tree.query(P, distance_upper_bound=max_corr + float(np.abs(s).max()))
             ok = np.isfinite(d)
             if ok.sum() < 50:
                 break
             p, q, n = P[ok], tgt[j[ok]], tgt_n[j[ok]]
-            r = np.einsum("ij,ij->i", n, p - q) - s
+            rid = reg_id[ok]
+            r = np.einsum("ij,ij->i", n, p - q) - s[rid]
             w = _tukey(r, max(k, max_corr / 2))
             # J: d r / d [w_y, tx, ty, tz, s]; rotation about y: d(Ry p)/dθ = (p_z, 0, -p_x)
             dp = np.stack([p[:, 2], np.zeros(len(p)), -p[:, 0]], -1)
-            J = np.column_stack([np.einsum("ij,ij->i", n, dp), n, -np.ones(len(p))])[:, :n_par]
+            onehot = -(rid[:, None] == np.arange(n_reg)[None, :]).astype(float)
+            J = np.column_stack([np.einsum("ij,ij->i", n, dp), n, onehot])[:, :n_par]
             A = J.T @ (J * w[:, None])
             g = J.T @ (w * r)
             if prior_T is not None and prior_w > 0:  # weak pull towards the landmark prior
@@ -89,18 +98,20 @@ def icp_offset(src: np.ndarray, tgt: np.ndarray, tgt_n: np.ndarray, T0: np.ndarr
             step = xform.make(yaw(np.degrees(x[0])), x[1:4])
             T = step @ T
             if solve_offset:
-                s += x[4]
+                s += x[4:4 + n_reg]
             if np.abs(x[:4]).max() < 1e-4:
                 break
+    if fit_mask is not None:
+        src, reg_id = src[fit_mask], reg_id[fit_mask]
     P = xform.apply(T, src)
-    d, j = tree.query(P, distance_upper_bound=5.0 + abs(s))
+    d, j = tree.query(P, distance_upper_bound=5.0 + float(np.abs(s).max()))
     ok = np.isfinite(d)
     if ok.sum() == 0:
-        return T, s, float("inf"), 0.0
-    r = np.einsum("ij,ij->i", tgt_n[j[ok]], P[ok] - tgt[j[ok]]) - s
+        return T, float(s[-1]), float("inf"), 0.0
+    r = np.einsum("ij,ij->i", tgt_n[j[ok]], P[ok] - tgt[j[ok]]) - s[reg_id[ok]]
     inl = np.abs(r) < 2.5
     rmse = float(np.sqrt(np.mean(r[inl] ** 2))) if inl.any() else float("inf")
-    return T, float(s), rmse, float(inl.sum() / len(src))
+    return T, float(s[-1]), rmse, float(inl.sum() / len(src))
 
 
 def _sample(mesh, z_lo: float, z_hi: float, n: int, seed: int = 0):
@@ -122,7 +133,15 @@ def register(ref_skin, new_skin, ref_lm: dict, new_lm: dict, crop=(-30.0, 160.0)
             if len(names) >= 3 else np.eye(4)
     tgt, tgt_n = _sample(ref_skin, crop[0] - 20, crop[1] + 20, 40000)
     src, _ = _sample(new_skin, crop[0], crop[1], 8000, seed=1)
-    T, s, rmse, fit = icp_offset(src, tgt, tgt_n, T_init)
+    # hand (and wrist crease) vs forearm get their own offsets (the swelling is not uniform). The fit
+    # is judged on the hand and wrist (z < 50), whose shape is the same in both scans; a sleeve or a
+    # bandage over the forearm is wrinkled far past the 2.5 mm inlier band (a real sweater rescan:
+    # hand/wrist 0.8 inliers, sleeve 0.05-0.3) and must not veto a good alignment.
+    anchor = src[:, 2] < 50.0
+    if anchor.sum() < 200:
+        anchor = None
+    T, s, rmse, fit = icp_offset(src, tgt, tgt_n, T_init, regions=(src[:, 2] >= 15.0).astype(int),
+                                 fit_mask=anchor)
     if not (rmse < rmse_gate and fit > fitness_gate):
         return Registration(T_init, rmse, fit, s, used_icp=False, warning=True)
     return Registration(T, rmse, fit, s, used_icp=True, warning=False)

@@ -65,6 +65,11 @@ export function RescanStep() {
         <button className="action" onClick={() => session.mainAction("rescan")} disabled={!!busy || (transport === "ws" && !rescanRecording)}>
           {busy ? `Scanning… ${scanB?.coverage ? Math.round(scanB.coverage.pct) + "%" : ""}` : "Rescan"} <Key k="Space" />
         </button>
+        {scanB?.state === "ready" && (
+          <div className="hint" role="status">
+            <span className="spinner" aria-hidden /> Comparing with your first scan…
+          </div>
+        )}
       </>
     );
   }
@@ -86,6 +91,10 @@ export function RescanStep() {
       {c.align_warning && <div className="hint">Alignment uncertain: landmark-only fit.</div>}
       <button className="action secondary" onClick={() => session.mainAction("rescan")}>
         {view === "old" ? "Show the regenerated splint" : "Show the old splint"} <Key k="Space" />
+      </button>
+      <button className="action secondary" onClick={() => session.send({ type: "rescan.start" })}
+        disabled={transport === "ws" && !rescanRecording}>
+        Rescan again
       </button>
     </>
   );

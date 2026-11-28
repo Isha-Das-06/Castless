@@ -388,11 +388,13 @@ class State:
         entry.state = "ready"
         self.hub.send(T.ScanStatusMsg(scan_id=entry.scan_id, label=entry.label, state="ready",
                                       frames=fusion.stats.seen))
+        # the splint / the rescan comparison first: sticker and marker detection is a bonus and must
+        # never hold up the result
+        self.after_scan(entry)
         try:
             self.detect_colours(entry, ctx)
         except Exception:  # noqa: BLE001  (colour detection is a bonus, never block the scan)
             log.exception("sticker/marker detection failed")
-        self.after_scan(entry)
 
     def after_scan(self, entry: ScanEntry) -> None:
         """First splint for scan A; compare for scan B (slice 6)."""

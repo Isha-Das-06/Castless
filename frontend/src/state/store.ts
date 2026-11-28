@@ -192,6 +192,8 @@ export const useStore = create<AppState>()((set, get) => ({
         const ticker = { ...s.ticker };
         if (msg.label === "B") ticker.Rescan = msg.state === "ready" ? "done" : msg.state === "error" ? "fail" : "active";
         else ticker.Scan = msg.state === "streaming" ? "active" : msg.state === "error" ? "fail" : "done";
+        // a new rescan replaces the last comparison (and its splint view)
+        const freshB = msg.label === "B" && !prev && msg.state === "streaming";
         if (msg.state === "streaming" && !prev && msg.label === "A") {
           for (const k of ["Fuse", "Landmarks", "Shell", "Check"] as TickerStage[]) ticker[k] = "idle";
         }
@@ -200,6 +202,7 @@ export const useStore = create<AppState>()((set, get) => ({
           scans: { ...s.scans, [msg.scan_id]: scan },
           ticker,
           ...(msg.label === "A" ? { scanA: msg.scan_id } : { scanB: msg.scan_id }),
+          ...(freshB ? { compare: null, rescanView: "old" as const } : {}),
         });
         return;
       }
