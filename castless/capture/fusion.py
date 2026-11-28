@@ -54,14 +54,18 @@ def backproject(depth_mm: np.ndarray, K: np.ndarray, T_wc_arkit: np.ndarray, mas
 
 
 def fit_table(points_m: np.ndarray, dist_m: float = 0.003, up=(0.0, 1.0, 0.0), min_dot: float = 0.985,
-              tries: int = 4, max_below: float = 0.05) -> TablePlane | None:
-    """RANSAC a near-horizontal plane (ARKit +y is gravity-up) with almost nothing below it.
+              tries: int = 4, max_below: float = 0.05, below_band_m: float = 0.12) -> TablePlane | None:
+    """RANSAC a near-horizontal plane (ARKit +y is gravity-up) with almost nothing just below it.
 
-    The second test rejects planes fitted to the top of the arm, which have the rest of the arm below."""
+    The "below" test rejects planes fitted to the top of the arm, which have the rest of the arm a
+    few cm below. It only looks ``below_band_m`` down: the floor seen past the table edge must not
+    veto the real table (a real rescan then took the floor, 30 cm down, and its "arm" was the laptop).
+    Of the planes that pass, the highest wins: the floor can be the bigger plane in view."""
     import open3d as o3d
 
     up = np.asarray(up, float)
     pts = points_m
+    found: list[TablePlane] = []
     try:  # RANSAC is random: seed it so the same scan always finds the same table
         o3d.utility.random.seed(0)
     except AttributeError:  # pragma: no cover  (older Open3D)
@@ -76,11 +80,12 @@ def fit_table(points_m: np.ndarray, dist_m: float = 0.003, up=(0.0, 1.0, 0.0), m
         n, d = n / s, d / s
         if n @ up < 0:
             n, d = -n, -d
-        below = float(((points_m @ n + d) < -3 * dist_m).mean())
-        if n @ up >= min_dot and below <= max_below:
-            return TablePlane(n, float(d), len(inl) / len(points_m))
+        h = points_m @ n + d
+        below = float(((h < -3 * dist_m) & (h > -below_band_m)).mean())
+        if n @ up >= min_dot and below <= max_below and len(inl) >= 0.03 * len(points_m):
+            found.append(TablePlane(n, float(d), len(inl) / len(points_m)))
         pts = np.delete(pts, inl, axis=0)
-    return None
+    return min(found, key=lambda t: t.d) if found else None  # height along +y is -d: highest = smallest d
 
 
 @dataclass

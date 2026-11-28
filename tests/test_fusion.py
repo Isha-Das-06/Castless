@@ -220,3 +220,15 @@ def test_k_depth_scaling_keeps_pixel_centres():
     K = np.array([[500.0, 0, 319.5], [0, 500.0, 239.5], [0, 0, 1]])
     Kd = scale_K(K, 0.4)
     assert Kd[0, 2] == pytest.approx(127.5) and Kd[1, 2] == pytest.approx(95.5) and Kd[0, 0] == 200
+
+
+def test_fit_table_ignores_the_floor_far_below():
+    """A table with an arm on it, and the floor 70 cm down past its edge: the table, not the floor."""
+    from castless.capture.fusion import fit_table
+
+    rng = np.random.default_rng(0)
+    table = np.column_stack([rng.uniform(-0.3, 0.3, 6000), np.zeros(6000), rng.uniform(-0.3, 0.3, 6000)])
+    arm = np.column_stack([rng.uniform(-0.04, 0.04, 2000), rng.uniform(0.0, 0.06, 2000), rng.uniform(-0.2, 0.2, 2000)])
+    floor = np.column_stack([rng.uniform(0.3, 0.9, 9000), np.full(9000, -0.7), rng.uniform(-0.3, 0.3, 9000)])
+    t = fit_table(np.vstack([table, arm, floor]))
+    assert t is not None and abs(t.d) < 0.01
