@@ -94,6 +94,9 @@ def shell_field(G: Grid, p: DesignParams, S: ShellInputs, L: DesignLayers | None
         a, tip = S.lm["thumb_cmc"], S.lm["thumb_tip"]
         b = tip + 0.25 * (tip - a)
         f = np.maximum(f, -_capsule_sdf(G.P, a, b, max(S.thumb_r + p.thumb.clearance_mm, 13.0)))
+        # keep the first web space (thumb to index) open: a real scan left a solid flap bridging it
+        if "index_mcp" in S.lm and "thumb_mcp" in S.lm:
+            f = np.maximum(f, -_capsule_sdf(G.P, S.lm["thumb_mcp"], S.lm["index_mcp"], 11.0))
     # strap slots, a slot_w wide and slot_len long box in (z, s), 7 mm inside each arc edge
     if p.straps.count > 0:
         R = S.R_of_z(G.z)
