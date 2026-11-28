@@ -416,11 +416,12 @@ class State:
 
         ref = self.reference_scan()
         params = self.last_params.get(ref, T.DesignParams()) if ref else T.DesignParams()
+        # the new splint builds on the preview worker while the comparison runs (they share nothing)
+        self.submit_preview(T.DesignPreviewCmd(req_id=max(self.latest_req, 0), scan_id=entry.scan_id,
+                                               quality="draft", params=params))
         if ref and ref != entry.scan_id:
             self.hub.send(run_compare(self, ref, entry.scan_id))
             self.after_compare(ref, entry.scan_id)
-        self.submit_preview(T.DesignPreviewCmd(req_id=max(self.latest_req, 0), scan_id=entry.scan_id,
-                                               quality="draft", params=params))
 
     def after_compare(self, ref: str, new: str) -> None:
         self.hub.send(self.timeline_msg())

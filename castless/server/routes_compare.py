@@ -18,8 +18,15 @@ def run_compare(state, ref_id: str, new_id_: str) -> T.CompareResultMsg:
     from castless.geometry.measure import compare_skins, splint_clearance
     from castless.pipeline import preview_design
 
+    from concurrent.futures import ThreadPoolExecutor
+
     a, b = state.context(ref_id), state.context(new_id_)
-    r = compare_skins(a.skin_arm, a.table_y, a.lm, b.skin_arm, b.table_y, b.lm)
+    params = state.last_params.get(ref_id, T.DesignParams())
+    # the old splint (usually cached) builds alongside the registration: same results, less waiting
+    with ThreadPoolExecutor(1) as ex:
+        old_f = ex.submit(lambda: preview_design(a, params, "draft").mesh)
+        r = compare_skins(a.skin_arm, a.table_y, a.lm, b.skin_arm, b.table_y, b.lm)
+        old = old_f.result()
     sid = a.folder.parent.parent.name
     cid = new_id("c")
     folder = session_dir(sid, state.root) / "compares" / cid
@@ -30,8 +37,6 @@ def run_compare(state, ref_id: str, new_id_: str) -> T.CompareResultMsg:
     delta = morph_deltas(a.skin_arm, trimesh.Trimesh(r.V_new_in_ref, r.F_new, process=False))
     (folder / "morph.cmesh").write_bytes(pack_cmesh(a.skin_arm.vertices, a.skin_arm.faces, {"delta": delta},
                                                     kind="morph", id=cid))
-    params = state.last_params.get(ref_id, T.DesignParams())
-    old = preview_design(a, params, "draft").mesh
     new_in_ref = trimesh.Trimesh(r.V_new_in_ref, r.F_new, process=False)
     clearance, pct = splint_clearance(old, a.skin_arm, new_in_ref, params.gap_mm, params.thickness_mm)
     (folder / "oldsplint_fit.cmesh").write_bytes(
