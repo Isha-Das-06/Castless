@@ -1,0 +1,85 @@
+// Turns hand gestures into UI actions: a magnetic cursor over buttons, dwell or pinch to click, open
+// palm to orbit the camera. The mouse wins whenever it was used in the last second.
+import { DwellTracker, type GestureState } from "./gestures";
+
+export const MAGNET_PX = 48;
+const MOUSE_WINS_MS = 1000;
+
+let lastMouse = 0;
+if (typeof window !== "undefined") {
+  window.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "mouse" && e.isTrusted) lastMouse = performance.now();
+  });
+}
+
+export function mouseActive(now = performance.now()): boolean {
+  return now - lastMouse < MOUSE_WINS_MS;
+}
+
+export interface Target {
+  id: string;
+  el: Element;
+  cx: number;
+  cy: number;
+}
+
+/** Clickable elements (buttons, tabs, [data-dwell]) with their centres. */
+export function collectTargets(root: ParentNode = document): Target[] {
+  const out: Target[] = [];
+  root.querySelectorAll("button:not([disabled]), [data-dwell], a.action").forEach((el, i) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return;
+    out.push({ id: (el as HTMLElement).dataset.dwell ?? `t${i}:${el.textContent?.slice(0, 20)}`, el, cx: r.left + r.width / 2, cy: r.top + r.height / 2 });
+  });
+  return out;
+}
+
+/** Nearest target whose box (grown by MAGNET_PX) contains the point. */
+export function magnet(x: number, y: number, targets: Target[]): Target | null {
+  let best: Target | null = null;
+  let bestD = Infinity;
+  for (const t of targets) {
+    const r = t.el.getBoundingClientRect();
+    if (x < r.left - MAGNET_PX || x > r.right + MAGNET_PX || y < r.top - MAGNET_PX || y > r.bottom + MAGNET_PX) continue;
+    const d = Math.hypot(x - t.cx, y - t.cy);
+    if (d < bestD) {
+      bestD = d;
+      best = t;
+    }
+  }
+  return best;
+}
+
+export interface BusOutput {
+  x: number; // px, after magnet
+  y: number;
+  dwell: number; // 0..1
+  target: Target | null;
+  clicked: Target | null;
+}
+
+export class PointerBus {
+  private dwell = new DwellTracker();
+  private pressed: Target | null = null;
+
+  constructor(private onOrbit: (dx: number) => void) {}
+
+  update(g: GestureState, t: number, w = window.innerWidth, h = window.innerHeight, targets = collectTargets()): BusOutput {
+    let x = g.cursor.x * w;
+    let y = g.cursor.y * h;
+    const tgt = g.present ? magnet(x, y, targets) : null;
+    if (tgt) {
+      x = tgt.cx;
+      y = tgt.cy;
+    }
+    if (g.palm && g.palmDx) this.onOrbit(g.palmDx);
+    let clicked: Target | null = null;
+    if (g.pinchStart) this.pressed = tgt;
+    if (g.pinchEnd && this.pressed && tgt && this.pressed.el === tgt.el) clicked = tgt;
+    if (g.pinchEnd) this.pressed = null;
+    const d = this.dwell.update(g.present && !g.pinching ? (tgt?.id ?? null) : null, t);
+    if (d.fired && tgt && tgt.id === d.fired) clicked = tgt;
+    if (clicked) (clicked.el as HTMLElement).click();
+    return { x, y, dwell: d.progress, target: tgt, clicked };
+  }
+}

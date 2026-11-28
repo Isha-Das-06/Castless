@@ -1,0 +1,96 @@
+import { useEffect, useRef, useState } from "react";
+
+import { engineRef } from "../app/Viewport";
+import { useStore } from "../state/store";
+import { GestureEngine } from "./gestures";
+import { HandTracker } from "./HandTracker";
+import { mouseActive, PointerBus } from "./pointerBus";
+
+/**
+ * H: hand tracking on/off (Design step only). C: webcam mini-window. The cursor is violet (interactive),
+ * with a dwell ring; a pinch clicks, an open palm held 300 ms orbits the arm.
+ */
+export function HandCursor() {
+  const on = useStore((s) => s.handTracking && s.step === "design");
+  const webcam = useStore((s) => s.webcam);
+  const [cur, setCur] = useState<{ x: number; y: number; dwell: number; pinch: boolean; seen: boolean } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const videoHost = useRef<HTMLDivElement>(null);
+  const tracker = useRef<HandTracker | null>(null);
+
+  useEffect(() => {
+    if (!on) return;
+    const tr = new HandTracker();
+    tracker.current = tr;
+    const gest = new GestureEngine();
+    const bus = new PointerBus((dx) => {
+      const c = engineRef?.rig.controls;
+      if (c) {
+        // orbit around the target by the hand's horizontal motion
+        const off = c.object.position.clone().sub(c.target);
+        off.applyAxisAngle(c.object.up, -dx * Math.PI * 1.5);
+        c.object.position.copy(c.target).add(off);
+      }
+    });
+    tr.onHand = (lm, t) => {
+      const g = gest.update(lm, t);
+      if (mouseActive()) {
+        setCur(null);
+        return;
+      }
+      const out = bus.update(g, t);
+      setCur({ x: out.x, y: out.y, dwell: out.dwell, pinch: g.pinching, seen: g.present });
+    };
+    let alive = true;
+    void tr.start().then((ok) => {
+      if (!alive) return;
+      if (!ok) setErr(tr.error ?? "camera unavailable");
+      else if (videoHost.current) videoHost.current.appendChild(tr.video);
+    });
+    return () => {
+      alive = false;
+      tr.stop();
+      tracker.current = null;
+      setCur(null);
+    };
+  }, [on]);
+
+  return (
+    <>
+      {on && webcam && (
+        <div
+          ref={videoHost}
+          className="card"
+          style={{ position: "fixed", right: "1em", bottom: "3.4em", width: 240, height: 180, padding: 0, overflow: "hidden", transform: "scaleX(-1)", zIndex: 20 }}
+          aria-label="webcam"
+        />
+      )}
+      {on && err && (
+        <div className="toast" style={{ position: "fixed", left: "1em", bottom: "3.4em", zIndex: 20 }}>
+          <span className="code">E_NO_HAND</span>Hand tracking: {err}
+        </div>
+      )}
+      {cur && cur.seen && (
+        <svg
+          width={64}
+          height={64}
+          style={{ position: "fixed", left: cur.x - 32, top: cur.y - 32, pointerEvents: "none", zIndex: 30 }}
+          aria-hidden
+        >
+          <circle cx={32} cy={32} r={cur.pinch ? 9 : 13} fill="var(--violet)" opacity={0.85} />
+          <circle cx={32} cy={32} r={26} fill="none" stroke="var(--border)" strokeWidth={5} />
+          <circle
+            cx={32}
+            cy={32}
+            r={26}
+            fill="none"
+            stroke="var(--violet)"
+            strokeWidth={5}
+            strokeDasharray={`${2 * Math.PI * 26 * cur.dwell} 999`}
+            transform="rotate(-90 32 32)"
+          />
+        </svg>
+      )}
+    </>
+  );
+}

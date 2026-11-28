@@ -18,6 +18,7 @@ class Session {
   readonly scheduler: PreviewScheduler;
   private unsubs: (() => void)[] = [];
   private filling = false;
+  private recording: { t0: number; lines: string[] } | null = null;
 
   constructor() {
     this.scheduler = new PreviewScheduler(
@@ -38,6 +39,9 @@ class Session {
     this.unsubs.push(
       t.onState((s) => useStore.getState().setConn(s)),
       t.onMessage((m) => {
+        if (this.recording) {
+          this.recording.lines.push(JSON.stringify({ t: (performance.now() - this.recording.t0) / 1000, msg: m }));
+        }
         if (m.type === "error") this.scheduler.onError();
         useStore.getState().apply(m, (id) => this.scheduler.onReady(id));
         // a phone tap on the arm places the armed sticker in the design
@@ -113,6 +117,22 @@ class Session {
     }));
     const stickers = [...(s.params.stickers ?? []), ...add].slice(-12);
     this.designChange({ stickers: stickers as DesignParams["stickers"] });
+  }
+
+  /** Shift+S: start / stop recording the incoming stream; stopping downloads ws_log.jsonl. */
+  toggleRecording(): boolean {
+    if (!this.recording) {
+      this.recording = { t0: performance.now(), lines: [] };
+      return true;
+    }
+    const blob = new Blob([this.recording.lines.join("\n") + "\n"], { type: "application/x-ndjson" });
+    this.recording = null;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ws_log.jsonl";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return false;
   }
 
   // ---------------------------------------------------------------- demo tiers

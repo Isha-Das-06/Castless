@@ -30,6 +30,8 @@ export function OutputsStep() {
   }
   const base = `/api/designs/${final.design_id}`;
   const url = (u: string | null | undefined) => session.url(u) ?? "#";
+  const stl = final.stl_url ?? `${base}/shell.stl`;
+  const threeMf = stl.replace(/shell\.stl$/, "shell.3mf");
   return (
     <>
       <h2>Outputs</h2>
@@ -54,10 +56,10 @@ export function OutputsStep() {
             <a className="action secondary" href={url(out.dxf_url)} download>
               DXF
             </a>
-            <a className="action secondary" href={url(final.stl_url ?? `${base}/shell.stl`)} download>
+            <a className="action secondary" href={url(stl)} download>
               STL
             </a>
-            <a className="action secondary" href={url(`${base}/shell.3mf`)} download>
+            <a className="action secondary" href={url(threeMf)} download>
               3MF
             </a>
           </div>

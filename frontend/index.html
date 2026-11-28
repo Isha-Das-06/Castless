@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- network calls only to our own origin: blocks MediaPipe usage telemetry and any CDN fallback -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' ws: wss: blob: data:" />
     <title>Castless</title>
   </head>
   <body>

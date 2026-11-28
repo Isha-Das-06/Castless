@@ -10,3 +10,6 @@ frontend/dist/
 *.egg-info/
 .claude/settings.local.json
 *.tsbuildinfo
+frontend/public/mediapipe/
+frontend/public/demo/*
+!frontend/public/demo/README.md

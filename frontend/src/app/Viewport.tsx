@@ -81,7 +81,8 @@ export function Viewport() {
         lastMorph = morphUrl;
         void engine.loadMorph(morphUrl).then(() => engine.timeline.set(useStore.getState().morphT));
       }
-      const unrollUrl = s.outputs ? session.url(`/api/designs/${s.outputs.design_id}/pattern.cmesh`) : null;
+      // sibling of the pattern SVG, so a replay bundle resolves it too
+      const unrollUrl = s.outputs ? session.url(s.outputs.pattern_svg_url.replace(/pattern\.svg$/, "pattern.cmesh")) : null;
       if (s.step === "outputs" && s.outputsView === "unroll" && unrollUrl) {
         if (unrollUrl !== lastUnroll) {
           lastUnroll = unrollUrl;

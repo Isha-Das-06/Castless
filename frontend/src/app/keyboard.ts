@@ -116,6 +116,13 @@ export function installKeyboard(): () => void {
       case "camera":
         useStore.setState({ cameraPreset: s.cameraPreset + 1 });
         break;
+      case "record": {
+        const on = session.toggleRecording();
+        useStore.setState({
+          toasts: [...s.toasts, { id: Date.now(), code: "REC", message: on ? "Recording the stream (Shift+S to save)" : "Saved ws_log.jsonl" }],
+        });
+        break;
+      }
       default:
         keyEvents.dispatchEvent(new CustomEvent(a.kind));
     }
