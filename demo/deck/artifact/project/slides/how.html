@@ -1,0 +1,15 @@
+<section id="how">
+<p class="eyebrow">How it works</p>
+<h2>The hard part: measuring swelling without hiding it.</h2>
+<div class="pipe">
+<div class="node rise" style="--i:0"><p class="n">1 · SCAN</p><p class="t">Depth video</p><p class="d">iPhone LiDAR frames with camera poses</p></div>
+<div class="node rise" style="--i:1"><p class="n">2 · FUSE</p><p class="t">TSDF fusion</p><p class="d">Frames merged into one skin; table removed</p></div>
+<div class="node rise" style="--i:2"><p class="n">3 · LANDMARKS</p><p class="t">Hand landmarks</p><p class="d">Wrist, thumb, knuckles set the arm’s frame</p></div>
+<div class="node rise" style="--i:3"><p class="n">4 · SHELL</p><p class="t">Offset shell</p><p class="d">200° band, trims, thumb cut-out, strap slots</p></div>
+<div class="node rise" style="--i:4"><p class="n">5 · CHECK</p><p class="t">Fit and print check</p><p class="d">Gap map; watertight, manifold, wall thickness</p></div>
+<div class="node rise" style="--i:5"><p class="n">6 · DESIGN</p><p class="t">Vents and relief</p><p class="d">Patterns drawn in an unrolled arm map</p></div>
+<div class="node hot rise" style="--i:6"><p class="n">7 · RESCAN</p><p class="t">Swelling compare</p><p class="d">Align scans, measure volume, regenerate</p></div>
+<div class="node rise" style="--i:7"><p class="n">8 · OUTPUT</p><p class="t">Print files</p><p class="d">STL, 3MF, AR model, 1:1 PDF/DXF pattern</p></div>
+</div>
+<aside>[Only if you have time, or if a judge asks how it works.] The hard part was comparing two scans. Normally, lining them up hides the swelling. Ours measures the swelling while it lines them up, so the numbers are real.</aside>
+</section>
