@@ -30,7 +30,7 @@ class ArmParts:
 
 
 def estimate_underside(skin: trimesh.Trimesh, table_y: float, dz: float = 2.0, n_arc: int = 40,
-                       min_gap_mm: float = 2.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+                       min_gap_mm: float = 2.0, trim_mm: float = 10.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Estimated patch (V, F) and the section centre (z, cy) per used slice."""
     z_lo, z_hi = float(skin.vertices[:, 2].min()) + dz / 2, float(skin.vertices[:, 2].max()) - dz / 2
     zs = np.arange(z_lo, z_hi, dz)
@@ -48,6 +48,7 @@ def estimate_underside(skin: trimesh.Trimesh, table_y: float, dz: float = 2.0, n
         arcs.append(arc)
         if loop is not None:
             centres.append((z, float(loop[0][:, 1].mean())))
+    arcs = _smooth_runs(zs, arcs, trim_mm=trim_mm)
     V, F = [], []
     base: list[int | None] = []
     count = 0
@@ -76,6 +77,40 @@ def estimate_underside(skin: trimesh.Trimesh, table_y: float, dz: float = 2.0, n
     if np.mean(n[:, 1] * (cen[:, 1] - cy)) < 0:
         Fp = Fp[:, ::-1]
     return Vp, Fp, np.array(centres)
+
+
+def _smooth_runs(zs: np.ndarray, arcs: list, trim_mm: float = 10.0, median_w: int = 5,
+                 mean_w: int = 7, min_run: int = 4) -> list:
+    """Each slice's arc is fitted on its own, so neighbours jump (ridges, rings) and the ragged scan
+    ends flare out. Smooth every arc point along the arm (a median to drop outliers, then a moving
+    average over ~14 mm), drop the first and last ``trim_mm`` and runs too short to be an arm."""
+    from scipy.ndimage import median_filter, uniform_filter1d
+
+    out = list(arcs)
+    z_lo, z_hi = zs.min() + trim_mm, zs.max() - trim_mm
+    for i, z in enumerate(zs):
+        if out[i] is not None and not (z_lo <= z <= z_hi):
+            out[i] = None
+    i = 0
+    while i < len(out):
+        if out[i] is None:
+            i += 1
+            continue
+        j = i
+        while j < len(out) and out[j] is not None:
+            j += 1
+        if j - i < min_run:
+            for k in range(i, j):
+                out[k] = None
+        else:
+            A = np.stack(out[i:j])  # (slices, n_arc, 2)
+            if j - i >= median_w:
+                A = median_filter(A, size=(median_w, 1, 1), mode="nearest")
+            A = uniform_filter1d(A, size=min(mean_w, j - i), axis=0, mode="nearest")
+            for k in range(i, j):
+                out[k] = A[k - i]
+        i = j
+    return out
 
 
 def arm_parts(skin: trimesh.Trimesh, table_y: float) -> ArmParts:

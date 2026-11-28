@@ -271,7 +271,10 @@ class Fusion:
         P = self.extract_points_mm()
         if len(P):
             q = np.floor(P / voxel_mm).astype(np.int64)
-            _, first = np.unique(q, axis=0, return_index=True)
+            q -= q.min(axis=0)
+            span = q.max(axis=0) + 1
+            key = (q[:, 0] * span[1] + q[:, 1]) * span[2] + q[:, 2]  # 1-D key: far faster than unique(axis=0)
+            _, first = np.unique(key, return_index=True)
             P = P[first]
             if len(P) > max_points:
                 P = P[np.random.default_rng(seq).choice(len(P), max_points, replace=False)]

@@ -14,8 +14,10 @@ from castless.core.scanio import Frame, ScanReader
 class ReplaySource(FrameSource):
     name = "replay"
 
-    def __init__(self, folder: Path, speed: float = 0.0, load_rgb: bool = True):
-        """``speed`` 1.0 = real time, 0 = as fast as possible."""
+    def __init__(self, folder: Path, speed: float = 0.0, load_rgb: bool = True, stride: int = 1):
+        """``speed`` 1.0 = real time, 0 = as fast as possible. ``stride`` > 1 skips frames (a fast replay
+        of a long recording: neighbouring frames see nearly the same thing)."""
+        self.stride = max(1, int(stride))
         self.reader = ScanReader(folder)
         m = self.reader.meta
         self.rgb_wh, self.depth_wh = tuple(m.rgb_wh), tuple(m.depth_wh)
@@ -35,7 +37,7 @@ class ReplaySource(FrameSource):
     def frames(self) -> Iterator[Frame]:
         t0 = time.perf_counter()
         first = float(self.reader.t[0]) if len(self.reader) else 0.0
-        for i in range(len(self.reader)):
+        for i in range(0, len(self.reader), self.stride):
             if self._stopped:
                 return
             if self.speed > 0:

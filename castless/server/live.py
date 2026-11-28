@@ -327,7 +327,10 @@ class State:
                         sp = max(sp, duration / self.MAX_REPLAY_S)
                     except (OSError, ValueError):
                         pass
-                job = CaptureJob(self, entry, ReplaySource(folder, speed=sp, load_rgb=False), record=False)
+                # past ~2.5x real time, skip frames so fusion keeps up (it still integrates every other one)
+                stride = max(1, int(sp // 2.5)) if sp > 0 else 1
+                job = CaptureJob(self, entry, ReplaySource(folder, speed=sp, load_rgb=False, stride=stride),
+                                 record=False)
             self.scans[scan_id] = entry
             self.capture = job
         job.start()

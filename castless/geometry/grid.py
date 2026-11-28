@@ -66,7 +66,7 @@ def signed_distance(skin: trimesh.Trimesh, P: np.ndarray) -> np.ndarray:
         diff = P[i:i + step] - cp
         dist = np.linalg.norm(diff, axis=1)
         sgn = np.sign(np.einsum("ij,ij->i", diff, n))
-        sgn[sgn == 0] = 1
+        sgn[(sgn == 0) | ~np.isfinite(sgn)] = 1  # a zero-area face has no normal (NaN): count as outside
         out[i:i + step] = dist * sgn
     return out
 

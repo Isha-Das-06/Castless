@@ -38,7 +38,7 @@ def refine_table(mesh: trimesh.Trimesh, table: TablePlane, band_mm: float = 15.0
 
 
 def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float = 4.0,
-               smooth_iters: int = 5) -> trimesh.Trimesh:
+               smooth_iters: int = 12) -> trimesh.Trimesh:
     if mesh.is_empty:
         return mesh
     m = mesh.copy()
