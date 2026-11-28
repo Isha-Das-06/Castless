@@ -37,6 +37,20 @@ def refine_table(mesh: trimesh.Trimesh, table: TablePlane, band_mm: float = 15.0
     return TablePlane(n, d, table.inlier_frac)
 
 
+def trim_slivers(m: trimesh.Trimesh, rounds: int = 3) -> None:
+    """Strip one-triangle-wide strands from the scan's edges (they render as thin spikes): repeatedly
+    drop faces with two or more boundary edges."""
+    for _ in range(rounds):
+        edges = np.sort(m.edges, axis=1)  # three per face, in face order
+        uniq, inv, counts = np.unique(edges, axis=0, return_inverse=True, return_counts=True)
+        boundary_per_face = (counts[inv] == 1).reshape(-1, 3).sum(axis=1)
+        drop = boundary_per_face >= 2
+        if not drop.any():
+            break
+        m.update_faces(~drop)
+        m.remove_unreferenced_vertices()
+
+
 def smooth_boundary(m: trimesh.Trimesh, iterations: int = 6, w: float = 0.5) -> None:
     """Even out the scan's ragged open edges (thin parts like the thumb, seen at low depth resolution,
     end in jagged fringes). Only boundary vertices move, each towards its two boundary neighbours."""
@@ -72,6 +86,7 @@ def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float 
     if len(parts) > 1:
         m = max(parts, key=lambda p: p.area)
     if smooth_iters:
+        trim_slivers(m)
         trimesh.smoothing.filter_taubin(m, lamb=0.5, nu=-0.53, iterations=smooth_iters)
         smooth_boundary(m)
     m.fix_normals()

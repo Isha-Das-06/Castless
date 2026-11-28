@@ -93,6 +93,15 @@ def _plausible(arc: np.ndarray, pts: np.ndarray, table_y: float) -> bool:
                 and arc[:, 0].min() >= x_lo - 0.3 * w and arc[:, 0].max() <= x_hi + 0.3 * w)
 
 
+def _tuck(arc: np.ndarray, inset_mm: float = 1.5) -> np.ndarray:
+    """Move a smoothed arc slightly inwards: where it meets the scanned surface it then sits just
+    inside it instead of poking through as blue blobs."""
+    c = arc.mean(axis=0)
+    d = c - arc
+    n = np.linalg.norm(d, axis=1, keepdims=True)
+    return arc + d / np.maximum(n, 1e-6) * np.minimum(inset_mm, n)
+
+
 def _smooth_runs(zs: np.ndarray, arcs: list, trim_mm: float = 10.0, median_w: int = 5,
                  mean_w: int = 7, min_run: int = 4) -> list:
     """Each slice's arc is fitted on its own, so neighbours jump (ridges, rings) and the ragged scan
@@ -122,7 +131,7 @@ def _smooth_runs(zs: np.ndarray, arcs: list, trim_mm: float = 10.0, median_w: in
                 A = median_filter(A, size=(median_w, 1, 1), mode="nearest")
             A = uniform_filter1d(A, size=min(mean_w, j - i), axis=0, mode="nearest")
             for k in range(i, j):
-                out[k] = A[k - i]
+                out[k] = _tuck(A[k - i])
         i = j
     return out
 
@@ -143,6 +152,10 @@ def hand_floor(V: np.ndarray, table_y: float, hand_z: float = 5.0, cell: float =
     occ = np.zeros((nx, nz), bool)
     occ[((H[:, 0] - x0) / cell).astype(int), ((H[:, 2] - z0) / cell).astype(int)] = True
     occ = binary_fill_holes(binary_closing(occ, iterations=2))
+    # pull the base 4 mm inside the hand's outline, so its square edge stays hidden under the scan
+    from scipy.ndimage import binary_erosion
+
+    occ = binary_erosion(occ, iterations=2)
     ii, jj = np.nonzero(occ)
     if not len(ii):
         return np.zeros((0, 3)), np.zeros((0, 3), np.int64)

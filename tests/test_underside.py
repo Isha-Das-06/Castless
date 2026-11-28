@@ -31,7 +31,7 @@ def test_flat_on_the_table_estimates_the_hidden_side():
     assert est[:, 1].min() >= table_y - 1e-6  # clipped at the table, never through it
     assert est[:, 1].max() < 10.0  # the estimate is below the arm's centre
     # the estimate closes the arc: completed sections reach the bottom of the ellipse
-    assert abs(est[:, 1].min() - table_y) < 0.5
+    assert abs(est[:, 1].min() - table_y) < 2.0  # tucked 1.5 mm inside the arm
     top_V, _, top_est = select(p, "top")
     bot_V, _, bot_est = select(p, "bottom")
     all_V, all_F, _ = select(p, "total")
@@ -72,7 +72,7 @@ def test_hand_on_the_table_gets_a_flat_base():
     n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     assert (n[:, 1] < 0).all()  # facing down: the outside of the base
     area = 0.5 * np.linalg.norm(n, axis=1).sum()
-    assert 0.9 * 80 * 110 < area < 1.3 * 80 * 110  # covers the hand's footprint
+    assert 0.7 * 80 * 110 < area < 1.0 * 80 * 110  # the footprint, 4 mm inside the outline
     assert len(hand_floor(V + [0, 40, 0], table_y)[1]) == 0  # lifted off the table: no base
 
 
