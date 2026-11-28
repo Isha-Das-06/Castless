@@ -156,9 +156,9 @@ class Hub:
                 if t not in self.SNAPSHOT_TYPES:
                     continue
                 if t == "design.ready":
-                    # only the newest splint: an older print-quality one (other scan, other
-                    # stickers) must not come back on top of a newer draft after a reload
-                    key = (t,)
+                    # the newest splint, and the newest print-quality one (AR / Outputs use it); sorted
+                    # by seq below, so the newest overall is always the one a reloaded page shows
+                    key = (t, d.get("quality") == "final")
                 else:
                     key = (t, d.get("scan_id", ""))
                 latest[key] = d

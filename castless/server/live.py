@@ -644,7 +644,8 @@ class State:
                     pass
             latest: dict[tuple, dict] = {}
             regen: Optional[str] = None
-            for d in msgs:
+            for i, d in enumerate(msgs):
+                d = {**d, "_order": i}  # log order: seq restarts with every server run
                 t = d.get("type")
                 if t not in Hub.SNAPSHOT_TYPES or (d.get("scan_id") and d["scan_id"] not in ready):
                     continue
@@ -652,12 +653,13 @@ class State:
                     key = d.get("mesh_url", "").removeprefix("/api/previews/").removesuffix(".cmesh")
                     f = sdir / "previews" / f"{key}.cmesh"
                     if not (T.is_safe_id(key) and f.exists()):
-                        regen = key.rsplit("_", 1)[0]
-                        latest.pop((t,), None)
+                        if d.get("quality") != "final":
+                            regen = key.rsplit("_", 1)[0]
                         continue
                     self.previews.put(key, f.read_bytes())
-                    regen = None
-                    latest[(t,)] = d
+                    if d.get("quality") != "final":
+                        regen = None
+                    latest[(t, d.get("quality") == "final")] = d
                 else:
                     latest[(t, d.get("scan_id", ""))] = d
             comp = latest.get(("compare.result", ""))
@@ -666,9 +668,9 @@ class State:
                 ref = [s for s, lab in ready.items() if lab == "A"][-1]
             self.session = self.session.model_copy(update={"reference_scan_id": ref})
             with self.hub._lock:
-                for d in sorted(latest.values(), key=lambda d: d.get("seq", 0)):
+                for d in sorted(latest.values(), key=lambda d: d["_order"]):
                     self.hub._seq += 1
-                    self.hub.sent.append({**d, "seq": self.hub._seq})
+                    self.hub.sent.append({**{k: v for k, v in d.items() if k != "_order"}, "seq": self.hub._seq})
             if regen in ready:  # the splint was only in memory: build it again from the saved sliders
                 self.submit_preview(T.DesignPreviewCmd(req_id=0, scan_id=regen, quality="draft",
                                                        params=self.last_params.get(regen, T.DesignParams())))

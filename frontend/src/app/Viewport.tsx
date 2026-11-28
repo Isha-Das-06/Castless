@@ -4,7 +4,7 @@ import * as THREE from "three";
 
 import { Engine } from "../scene/Engine";
 import { probe as probeAt, type Probe } from "../scene/raycast";
-import { useStore } from "../state/store";
+import { firstScanFinal, useStore } from "../state/store";
 import { DesignBusyOverlay } from "../ui/DesignStatus";
 import { VideoOverlay } from "../ui/VideoOverlay";
 import { DebugOverlay, Progress, Toasts } from "../ui/Overlays";
@@ -209,7 +209,10 @@ export function Viewport() {
         void engine.loadOld(oldUrl);
       }
       engine.setLandmarks(vis.pins ? (scan?.landmarks ?? null) : null);
-      const meshUrl = session.url(s.design?.mesh_url);
+      // AR and Outputs show the first scan's print-quality splint (what the QR and the files are),
+      // not the newest splint, which after a rescan is the one rebuilt for the rescanned arm
+      const firstFinal = s.step === "ar" || s.step === "outputs" ? firstScanFinal(s) : null;
+      const meshUrl = session.url(firstFinal?.mesh_url ?? s.design?.mesh_url);
       if (meshUrl && meshUrl !== lastMesh) {
         lastMesh = meshUrl;
         const grow = scanId !== null && grownFor !== scanId && (s.step === "splint" || s.step === "scan");
