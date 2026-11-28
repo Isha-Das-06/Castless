@@ -298,6 +298,14 @@ function toastFrom(m: ErrorMsg): Toast {
 }
 
 /** The scan the current design work is based on. */
+/** The print-quality splint of the first scan (AR and Outputs show the arm as first scanned, not a
+ * rescan's regenerated splint); null while it has not been built yet. */
+export function firstScanFinal(s: AppState): AppState["finalDesign"] {
+  const f = s.finalDesign;
+  if (!f) return null;
+  return !s.scanA || f.mesh_url.includes(s.scanA) ? f : null;
+}
+
 export function activeScan(s: AppState): ScanState | null {
   const id = s.step === "rescan" || s.step === "timeline" ? (s.scanB ?? s.scanA) : (s.scanA ?? s.scanB);
   return id ? (s.scans[id] ?? null) : null;

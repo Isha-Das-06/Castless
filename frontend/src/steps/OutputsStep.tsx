@@ -1,13 +1,18 @@
 import { useEffect } from "react";
 
 import { session } from "../app/session";
-import { useStore } from "../state/store";
+import { firstScanFinal, useStore } from "../state/store";
 import { BigStat, Key, Stats } from "../ui/common";
 import { FinalSplintPending } from "../ui/DesignStatus";
 
 export function OutputsStep() {
-  const final = useStore((s) => s.finalDesign);
+  const final = useStore(firstScanFinal);
   const out = useStore((s) => s.outputs);
+  // after a rescan the newest print-quality splint is the rescan's: build the first scan's instead
+  const needFirst = useStore((s) => !!s.scanA && !firstScanFinal(s));
+  useEffect(() => {
+    if (needFirst) session.sliderRelease();
+  }, [needFirst]);
   const progress = useStore((s) => s.progress);
   const view = useStore((s) => s.outputsView);
 

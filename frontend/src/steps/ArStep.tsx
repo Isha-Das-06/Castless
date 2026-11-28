@@ -1,8 +1,9 @@
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import { session } from "../app/session";
 
 import { keyEvents } from "../app/keyboard";
-import { useStore } from "../state/store";
+import { firstScanFinal, useStore } from "../state/store";
 import { Key } from "../ui/common";
 import { FinalSplintPending } from "../ui/DesignStatus";
 
@@ -44,8 +45,13 @@ export function Qr({ text, label, size = 220 }: { text: string; label: string; s
 }
 
 export function ArStep() {
-  const final = useStore((s) => s.finalDesign);
+  const final = useStore(firstScanFinal);
   const tier = useStore((s) => s.arTier);
+  // after a rescan the newest print-quality splint is the rescan's: build the first scan's instead
+  const needFirst = useStore((s) => !!s.scanA && !firstScanFinal(s));
+  useEffect(() => {
+    if (needFirst) session.sliderRelease();
+  }, [needFirst]);
   const [net, setNet] = useState<NetInfo | null>(null);
   useEffect(() => {
     fetch("/api/net")
