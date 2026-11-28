@@ -29,6 +29,11 @@ export function SplintStep() {
     <>
       <h2>Splint</h2>
       <p className="lede">Dorsal 200° shell, {gap.toFixed(1)} mm off the skin, trimmed at the knuckles with a thumb cut-out.</p>
+      <p className="hint" style={{ margin: 0 }}>
+        <i className="swatch" style={{ background: "var(--sky)" }} />
+        Faint blue under the arm is the palm side, estimated (the table hides it). The splint is open there on purpose:
+        straps hold it on, so it slides on and off without a cast saw.
+      </p>
       <SliderPanel />
       <div className="card">
         <div className="label">Print check {design ? (design.quality === "final" ? "· final" : "· preview") : ""}</div>

@@ -293,3 +293,10 @@ export function haveArtifacts(s: AppState) {
     outputs: !!s.outputs,
   };
 }
+
+/** The user has a scan of their own on a live server (anything but a failed one). */
+export function hasOwnScan(s: AppState): boolean {
+  if (s.transport !== "ws") return false;
+  const a = s.scanA ? s.scans[s.scanA] : null;
+  return !!a && a.state !== "error";
+}

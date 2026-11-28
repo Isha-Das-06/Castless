@@ -6,7 +6,7 @@ import type { ClientCmd, DesignParams } from "../net/protocol";
 import { ReplayTransport } from "../net/replayTransport";
 import { Emitter, type Transport } from "../net/transport";
 import { WsTransport } from "../net/wsTransport";
-import { activeScan, haveArtifacts, useStore } from "../state/store";
+import { activeScan, hasOwnScan, haveArtifacts, useStore } from "../state/store";
 import { PreviewScheduler } from "./scheduler";
 import { missingArtifacts, type StepId } from "./steps";
 
@@ -159,6 +159,10 @@ class Session {
   async ensure(step: StepId): Promise<void> {
     const missing = missingArtifacts(step, haveArtifacts(useStore.getState()));
     if (!missing.length || this.filling || this.transport?.kind === "replay") return;
+    // Our own scan is on the server: its splint and the rest are on the way, and every step copes
+    // with a missing artifact (it offers the action instead). The demo bundle is for a cold start
+    // only; filling from it here would replace the user's scan with the canned one.
+    if (hasOwnScan(useStore.getState())) return;
     this.filling = true;
     try {
       const fill = new ReplayTransport(DEMO_BUNDLE, 0);

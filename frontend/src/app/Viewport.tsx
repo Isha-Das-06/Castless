@@ -26,6 +26,8 @@ const VIS: Record<StepId, Vis> = {
 
 export let engineRef: Engine | null = null;
 
+const UNDER_STEPS = new Set<StepId>(["ready", "splint", "fit", "design"]);
+
 /** Where the camera looks from for each part of the arm (ArmFrame: +y up, +z to the elbow). */
 const PART_VIEW: Record<"top" | "bottom" | "total", [number, number, number]> = {
   top: [0.5, 0.75, 0.45],
@@ -65,6 +67,7 @@ export function Viewport() {
     let lastUnroll: string | null = null;
     let lastSweep = false;
     let lastView: string | null = null;
+    let lastUnder: string | null = null;
     const apply = () => {
       const s = useStore.getState();
       const scanId = s.step === "rescan" || s.step === "timeline" ? (s.scanB ?? s.scanA) : (s.scanA ?? s.scanB);
@@ -89,8 +92,15 @@ export function Viewport() {
         vis.splint = s.outputsView !== "unroll";
         vis.unroll = s.outputsView === "unroll";
       }
+      // the estimated palm side under the arm where the splint is shown (the Scan step draws its own)
+      const underUrl = s.transport === "ws" && scan?.skinUrl && scan.state === "ready" && UNDER_STEPS.has(s.step)
+        ? session.url(scan.skinUrl.replace(/skin\.cmesh.*$/, "parts.cmesh?part=estimated")) : null;
+      if (underUrl && underUrl !== lastUnder) {
+        lastUnder = underUrl;
+        void engine.loadUnder(underUrl);
+      }
       engine.setVisible({ points: vis.points, arm: vis.arm && !!scan?.skinUrl, splint: vis.splint, old: vis.old,
-        timeline: vis.timeline && hasMorph, unroll: vis.unroll });
+        timeline: vis.timeline && hasMorph, unroll: vis.unroll, under: !!underUrl });
       const morphUrl = session.url(s.timeline?.morph_url);
       if (morphUrl && morphUrl !== lastMorph) {
         lastMorph = morphUrl;

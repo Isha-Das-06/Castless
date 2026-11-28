@@ -66,7 +66,7 @@ def router(state) -> APIRouter:
         return p
 
     @r.get("/scans/{scan_id}/parts.cmesh")
-    def parts(scan_id: str, part: Literal["top", "bottom", "total"] = Query("total")):
+    def parts(scan_id: str, part: Literal["top", "bottom", "total", "estimated"] = Query("total")):
         """The scanned skin plus the estimated underside, cut to the top, the bottom or the whole arm."""
         from castless.geometry.underside import select
 

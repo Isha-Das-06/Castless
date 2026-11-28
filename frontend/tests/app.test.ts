@@ -5,7 +5,7 @@ import { DEBOUNCE_MS, PreviewScheduler } from "../src/app/scheduler";
 import { missingArtifacts, nextStep, STEPS } from "../src/app/steps";
 import { DEFAULT_PARAMS, type DesignPreviewCmd, type ServerMsg } from "../src/net/protocol";
 import { parseLog, ReplayTransport } from "../src/net/replayTransport";
-import { useStore } from "../src/state/store";
+import { hasOwnScan, useStore } from "../src/state/store";
 
 describe("preview scheduler", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -182,5 +182,18 @@ describe("ar qr", () => {
   it("escapes wifi payload specials", async () => {
     const { wifiPayload } = await import("../src/steps/ArStep");
     expect(wifiPayload("Cast;less", 'p:a"ss', "WPA")).toBe(String.raw`WIFI:T:WPA;S:Cast\;less;P:p\:a\"ss;;`);
+  });
+});
+
+describe("cold entry", () => {
+  it("never replaces the user's own scan with the demo bundle", () => {
+    const base = useStore.getState();
+    const scan = (state: string) => ({ ...base, transport: "ws" as const, scanA: "mine",
+      scans: { mine: { state } } as unknown as typeof base.scans });
+    expect(hasOwnScan(scan("processing"))).toBe(true); // splint not arrived yet: wait, do not fill
+    expect(hasOwnScan(scan("ready"))).toBe(true);
+    expect(hasOwnScan(scan("error"))).toBe(false);
+    expect(hasOwnScan({ ...base, transport: "ws", scanA: null })).toBe(false); // true cold start
+    expect(hasOwnScan({ ...scan("ready"), transport: "replay" })).toBe(false);
   });
 });

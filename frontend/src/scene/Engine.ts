@@ -12,6 +12,7 @@ import type { HeatKind } from "./colormaps";
 import { PointCloudLayer } from "./PointCloudLayer";
 import { probe, type Probe } from "./raycast";
 import { SplintLayer } from "./SplintLayer";
+import { geometryFromCmesh } from "./meshes";
 
 export interface LayerVisibility {
   points: boolean;
@@ -20,6 +21,7 @@ export interface LayerVisibility {
   old: boolean;
   timeline: boolean;
   unroll: boolean;
+  under: boolean;
 }
 
 /**
@@ -38,6 +40,10 @@ export class Engine {
   readonly old = new SplintLayer();
   readonly timeline = new MorphLayer();
   readonly unroll = new MorphLayer();
+  /** The estimated palm side (hidden from the phone), drawn faintly under the arm. */
+  readonly under = new THREE.Group();
+  private underMat = new THREE.MeshStandardMaterial({ color: "#56B4E9", transparent: true, opacity: 0.28,
+    depthWrite: false, side: THREE.DoubleSide, roughness: 0.9 });
   readonly clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
   private sweep: gsap.core.Tween | null = null;
   private clock = new THREE.Clock();
@@ -59,7 +65,7 @@ export class Engine {
     this.root.scale.setScalar(0.001);
     this.scene.add(this.root);
     this.root.add(this.points.object, this.arm.object, this.splint.object, this.old.object, this.timeline.object,
-      this.unroll.object);
+      this.unroll.object, this.under);
     this.renderer.localClippingEnabled = true;
     this.old.setWireframe(true);
     this.rig = new CameraRig(this.renderer.domElement);
@@ -195,6 +201,18 @@ export class Engine {
     if (v.old !== undefined) this.old.object.visible = v.old;
     if (v.timeline !== undefined) this.timeline.object.visible = v.timeline;
     if (v.unroll !== undefined) this.unroll.object.visible = v.unroll;
+    if (v.under !== undefined) this.under.visible = v.under;
+  }
+
+  async loadUnder(url: string): Promise<boolean> {
+    const cm = await this.fetch("under", url);
+    if (!cm) return false;
+    for (const c of this.under.children) (c as THREE.Mesh).geometry.dispose();
+    this.under.clear();
+    const m = new THREE.Mesh(geometryFromCmesh(cm), this.underMat);
+    m.renderOrder = 0;
+    this.under.add(m);
+    return true;
   }
 
   frameArm(seconds = 0.8, from?: [number, number, number]): void {

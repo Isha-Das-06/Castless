@@ -1,4 +1,4 @@
-"""Top / bottom / whole-arm view: the estimated underside (Scan step)."""
+﻿"""Top / bottom / whole-arm view: the estimated underside (Scan step)."""
 import numpy as np
 import trimesh
 
@@ -37,6 +37,8 @@ def test_flat_on_the_table_estimates_the_hidden_side():
     all_V, all_F, _ = select(p, "total")
     assert top_est.sum() == 0 and bot_est.sum() > 0
     assert len(all_F) == len(p.F) and top_V[:, 1].min() >= bot_V[:, 1].min()
+    est_V, est_F, est_flag = select(p, "estimated")  # the patch alone, drawn under the arm on later steps
+    assert len(est_F) > 0 and est_flag.min() == 1 and len(est_F) < len(select(p, "bottom")[1])
 
 
 def test_propped_up_arm_needs_no_estimate():

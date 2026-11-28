@@ -98,11 +98,14 @@ def arm_parts(skin: trimesh.Trimesh, table_y: float) -> ArmParts:
 
 
 def select(parts: ArmParts, part: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """(V, F, estimated) for "top", "bottom" or "total", with unused vertices dropped."""
+    """(V, F, estimated) for "top", "bottom", "total" or "estimated" (the patch alone), with unused
+    vertices dropped."""
     if part == "top":
         keep = ~parts.lower
     elif part == "bottom":
         keep = parts.lower
+    elif part == "estimated":
+        keep = parts.estimated[parts.F].all(axis=1) > 0
     else:
         keep = np.ones(len(parts.F), bool)
     F = parts.F[keep]
