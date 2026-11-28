@@ -15,6 +15,7 @@ export function HandCursor() {
   const webcam = useStore((s) => s.webcam);
   const [cur, setCur] = useState<{ x: number; y: number; dwell: number; pinch: boolean; seen: boolean } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const videoHost = useRef<HTMLDivElement>(null);
   const tracker = useRef<HandTracker | null>(null);
 
@@ -45,15 +46,27 @@ export function HandCursor() {
     void tr.start().then((ok) => {
       if (!alive) return;
       if (!ok) setErr(tr.error ?? "camera unavailable");
-      else if (videoHost.current) videoHost.current.appendChild(tr.video);
+      else setReady(true);
     });
     return () => {
       alive = false;
       tr.stop();
       tracker.current = null;
       setCur(null);
+      setReady(false);
     };
   }, [on]);
+
+  // put the live video into the mini-window whenever both exist (C can open it before or after the
+  // camera has started)
+  useEffect(() => {
+    const host = videoHost.current;
+    const v = tracker.current?.video;
+    if (!ready || !webcam || !host || !v) return;
+    Object.assign(v.style, { width: "100%", height: "100%", objectFit: "cover", display: "block" });
+    if (v.parentElement !== host) host.appendChild(v);
+    void v.play().catch(() => {});
+  }, [ready, webcam, on]);
 
   return (
     <>
@@ -61,12 +74,12 @@ export function HandCursor() {
         <div
           ref={videoHost}
           className="card"
-          style={{ position: "fixed", right: "1em", bottom: "3.4em", width: 240, height: 180, padding: 0, overflow: "hidden", transform: "scaleX(-1)", zIndex: 20 }}
+          style={{ position: "fixed", left: "1em", bottom: "3.4em", width: 240, height: 180, padding: 0, overflow: "hidden", transform: "scaleX(-1)", zIndex: 20 }}
           aria-label="webcam"
         />
       )}
       {on && err && (
-        <div className="toast" style={{ position: "fixed", left: "1em", bottom: "3.4em", zIndex: 20 }}>
+        <div className="toast" style={{ position: "fixed", left: "1em", bottom: "15em", zIndex: 20 }}>
           <span className="code">E_NO_HAND</span>Hand tracking: {err}
         </div>
       )}
