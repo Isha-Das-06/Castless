@@ -112,3 +112,21 @@ def test_bad_upload_leaves_nothing_behind(client, tmp_path):
     assert r.status_code == 422
     s = client.get(f"/api/sessions/{sid}").json()
     assert s["scans"] == []
+
+
+def test_sticker_clear_and_undo(tmp_path):
+    """Clear and undo reach the server, so phone-stamped stickers stop coming back into the splint."""
+    from castless.server.live import State
+
+    st = State(tmp_path)
+    for i in range(3):
+        st.on_sticker_place(T.StickerPlaceCmd(id=f"s{i}", design="star", pos_mm=(0, 0, 0), normal=(0, 1, 0),
+                                              source="phone"))
+    st.on_sticker_clear(["s2"])  # undo the newest
+    assert [s.id for s in st.stickers] == ["s0", "s1"]
+    cmd = T.parse_client_message({"type": "sticker.clear"})
+    assert isinstance(cmd, T.StickerClearCmd) and cmd.ids is None
+    st.on_sticker_clear(cmd.ids)
+    assert st.stickers == []
+    with pytest.raises(ValidationError):
+        T.parse_client_message({"type": "sticker.clear", "ids": ["../x"]})

@@ -50,6 +50,7 @@ export type ClientCmd =
   | Cmd<G.DesignPreviewCmd, "design.preview">
   | Cmd<G.StickerArmCmd, "sticker.arm">
   | Cmd<G.StickerPlaceCmd, "sticker.place">
+  | Cmd<G.StickerClearCmd, "sticker.clear">
   | Cmd<G.OutputsRequestCmd, "outputs.request">
   | Cmd<G.PingCmd, "ping">;
 

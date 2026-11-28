@@ -477,6 +477,13 @@ class StickerPlaceCmd(_Msg):
     source: Literal["screen", "phone", "detected"] = "screen"
 
 
+class StickerClearCmd(_Msg):
+    """Forget placed stickers on the server too (phone-stamped ones would otherwise come back into the
+    splint): ``ids`` the ones to drop, or all of them when it is left out."""
+    type: Literal["sticker.clear"] = "sticker.clear"
+    ids: Optional[list[SafeId]] = Field(None, max_length=12)
+
+
 class OutputsRequestCmd(_Msg):
     type: Literal["outputs.request"] = "outputs.request"
     design_id: str
@@ -496,6 +503,7 @@ ClientMessage = Annotated[
         DesignPreviewCmd,
         StickerArmCmd,
         StickerPlaceCmd,
+        StickerClearCmd,
         OutputsRequestCmd,
         PingCmd,
     ],

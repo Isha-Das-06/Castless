@@ -27,6 +27,7 @@ export interface Protocol {
     | DesignPreviewCmd
     | StickerArmCmd
     | StickerPlaceCmd
+    | StickerClearCmd
     | OutputsRequestCmd
     | PingCmd;
   design_params: DesignParams;
@@ -728,6 +729,34 @@ export interface StickerPlaceCmd {
   scale?: number;
   rot_deg?: number;
   source?: "screen" | "phone" | "detected";
+}
+/**
+ * Forget placed stickers on the server too (phone-stamped ones would otherwise come back into the
+ * splint): ``ids`` the ones to drop, or all of them when it is left out.
+ *
+ * This interface was referenced by `Protocol`'s JSON-Schema
+ * via the `definition` "StickerClearCmd".
+ */
+export interface StickerClearCmd {
+  v?: 1;
+  sid?: string;
+  seq?: number;
+  type?: "sticker.clear";
+  ids?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string, string, string, string, string]
+    | null;
 }
 /**
  * This interface was referenced by `Protocol`'s JSON-Schema

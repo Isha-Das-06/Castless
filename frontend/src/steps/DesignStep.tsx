@@ -51,6 +51,25 @@ const PATTERN_LABEL: Record<(typeof PATTERNS)[number], string> = {
   marker: "My drawing",
 };
 
+/** Clear every sticker, on the page and on the server (phone-stamped ones included). */
+export function clearStickers(): void {
+  session.send({ type: "sticker.clear" });
+  useStore.setState({ stamps: [], placing: null });
+  session.designChange({ stickers: [] });
+}
+
+/** Take the newest sticker off again. */
+export function undoSticker(): boolean {
+  const list = useStore.getState().params.stickers ?? [];
+  const last = list[list.length - 1];
+  if (!last) return false;
+  session.send({ type: "sticker.clear", ids: [last.id] as [string] });
+  const s = useStore.getState();
+  if (last.source === "phone" && s.stamps.length) useStore.setState({ stamps: s.stamps.slice(0, -1) });
+  session.designChange({ stickers: list.slice(0, -1) as DesignParams["stickers"] });
+  return true;
+}
+
 export function DesignStep() {
   const params = useStore((s) => s.params);
   const placing = useStore((s) => s.placing);
@@ -70,6 +89,20 @@ export function DesignStep() {
 
   const stickers = params.stickers ?? [];
   const drag = useStickerDrag();
+
+  // Ctrl+Z / Cmd+Z: undo the last sticker (not while typing the name)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== "z") return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      undoSticker();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   return (
     <>
       <h2>Make it yours</h2>
@@ -139,8 +172,13 @@ export function DesignStep() {
             Stamp on the arm (phone)
           </button>
           {stickers.length > 0 && (
-            <button className="action secondary" onClick={() => session.designChange({ stickers: [] })}>
-              Clear stickers ({stickers.length})
+            <button className="action secondary" onClick={() => undoSticker()} title="Ctrl+Z">
+              Undo last sticker
+            </button>
+          )}
+          {(stickers.length > 0 || stamps.length > 0) && (
+            <button className="action secondary" onClick={clearStickers}>
+              Clear stickers ({Math.max(stickers.length, stamps.length)})
             </button>
           )}
         </div>

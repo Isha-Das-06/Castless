@@ -746,6 +746,13 @@ class State:
         with self.lock:  # newest 12 only
             self.stickers = ([s for s in self.stickers if s.id != st.id] + [st])[-self.MAX_STICKERS:]
 
+    def on_sticker_clear(self, ids: Optional[list[str]] = None) -> None:
+        """Clear (ids None) or undo stickers, so the preview stops merging phone-stamped ones back in."""
+        with self.lock:
+            self.stickers = [] if ids is None else [s for s in self.stickers if s.id not in set(ids)]
+            if ids is None:
+                self.armed_sticker = None
+
     # ------------------------------------------------------------ websocket
 
     async def handle(self, sock: WebSocket) -> None:
@@ -809,6 +816,8 @@ class State:
             self.on_sticker_arm(cmd.sticker_id, cmd.design)
         elif isinstance(cmd, T.StickerPlaceCmd):
             self.on_sticker_place(cmd)
+        elif isinstance(cmd, T.StickerClearCmd):
+            self.on_sticker_clear(cmd.ids)
         elif isinstance(cmd, T.OutputsRequestCmd):
             self.jobs.submit(lambda: self.on_outputs(cmd.design_id))
         elif isinstance(cmd, T.PingCmd):

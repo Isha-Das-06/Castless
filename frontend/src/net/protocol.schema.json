@@ -1990,6 +1990,48 @@
       "title": "StickerArmCmd",
       "type": "object"
     },
+    "StickerClearCmd": {
+      "additionalProperties": false,
+      "description": "Forget placed stickers on the server too (phone-stamped ones would otherwise come back into the\nsplint): ``ids`` the ones to drop, or all of them when it is left out.",
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "sticker.clear",
+          "default": "sticker.clear",
+          "type": "string"
+        },
+        "ids": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                "type": "string"
+              },
+              "maxItems": 12,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "StickerClearCmd",
+      "type": "object"
+    },
     "StickerPlaceCmd": {
       "additionalProperties": false,
       "properties": {
@@ -2455,6 +2497,7 @@
           "scan.stop": "#/$defs/ScanStopCmd",
           "session.mode": "#/$defs/SessionModeCmd",
           "sticker.arm": "#/$defs/StickerArmCmd",
+          "sticker.clear": "#/$defs/StickerClearCmd",
           "sticker.place": "#/$defs/StickerPlaceCmd"
         },
         "propertyName": "type"
@@ -2480,6 +2523,9 @@
         },
         {
           "$ref": "#/$defs/StickerPlaceCmd"
+        },
+        {
+          "$ref": "#/$defs/StickerClearCmd"
         },
         {
           "$ref": "#/$defs/OutputsRequestCmd"
