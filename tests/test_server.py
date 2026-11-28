@@ -24,12 +24,28 @@ def server(synth_bare, synth_sleeve, data_root, tmp_path_factory):
         yield c, app.state.castless
 
 
+_POOL = None
+
+
+def _receive(ws, timeout):
+    """ws.receive() with a timeout, so a message that never comes fails the test instead of hanging."""
+    global _POOL
+    import concurrent.futures as cf
+
+    if _POOL is None:
+        _POOL = cf.ThreadPoolExecutor(max_workers=1)
+    try:
+        return _POOL.submit(ws.receive).result(timeout=timeout)
+    except cf.TimeoutError:
+        raise AssertionError(f"no message within {timeout:.0f} s")
+
+
 def recv_until(ws, pred, limit=4000, timeout=120.0):
     """Collect messages until ``pred(msg)``; returns (texts, binaries)."""
     texts, bins = [], []
     t0 = time.time()
     for _ in range(limit):
-        m = ws.receive()
+        m = _receive(ws, max(timeout - (time.time() - t0), 1.0))
         if m.get("text") is not None:
             d = json.loads(m["text"])
             T.parse_server_message(d)  # contract check on every message
@@ -230,3 +246,64 @@ def test_outputs_and_timeline(server):
     assert len([p for p in tl["points"] if not p["simulated"]]) >= 1
     net = c.get("/api/net").json()
     assert "ips" in net and "wifi" in net
+
+
+def test_stamp_from_recorded_pose_stream(server):
+    """Replay mode: a stamp_poses.npz next to the reference recording drives the tap detector."""
+    from castless.core import xform
+    from castless.core.scanio import frames_root
+    from tests.fixtures.synthetic_taps import tap_stream
+
+    c, state = server
+    with c.websocket_connect("/ws") as ws:
+        json.loads(ws.receive_text())
+        state.speed = 0
+        if state.reference_scan() is None:
+            ws.send_text(json.dumps({"v": 1, "type": "session.mode", "mode": "replay", "recording": "rec/bare"}))
+            ws.send_text(json.dumps({"v": 1, "type": "scan.start", "label": "A"}))
+            recv_until(ws, lambda d: d["type"] == "design.ready")
+        ref = state.reference_scan()
+        ctx = state.context(ref)
+        # a point on the dorsal skin, in world metres, and the skin normal there
+        V = np.asarray(ctx.skin_arm.vertices)
+        i = int(np.argmax(V[:, 1] - 0.5 * np.abs(V[:, 2] - 70)))
+        target_arm = V[i]
+        n_arm = np.asarray(ctx.skin_arm.vertex_normals)[i]
+        target_w = xform.apply(ctx.T_world_arm, target_arm[None])[0] / 1000
+        n_w = xform.apply_dir(ctx.T_world_arm, n_arm[None])[0]
+        t, poses, _ = tap_stream(target_w, n_w, (0.03, -0.07, 0.0))
+        np.savez(frames_root(state.scan_folder(ref)) / "stamp_poses.npz", t=t, T_wc=poses)
+        state.stamp_offset = np.array([0.03, -0.07, 0.0])
+        ws.send_text(json.dumps({"v": 1, "type": "sticker.arm", "sticker_id": "st9", "design": "star"}))
+        texts, _ = recv_until(ws, lambda d: d["type"] == "stamp.event", timeout=60)
+        ev = texts[-1]
+        assert ev["sticker_id"] == "st9" and ev["design"] == "star"
+        assert np.linalg.norm(np.array(ev["pos_mm"]) - target_arm) < 5.0
+        assert ev["snap_dist_mm"] < 5.0
+    # calibration from three taps on the same point
+    state.recent_taps = state.recent_taps[-1:] * 3
+    r = c.post("/api/stamp/calibrate", json={"target_mm": target_arm.tolist()})
+    assert r.status_code == 200 and r.json()["rms_mm"] < 5
+
+
+def test_import_r3d_over_http(server, synth_bare, tmp_path):
+    from castless.capture.sources.r3d_import import write_r3d
+    from castless.core.scanio import ScanReader
+
+    c, state = server
+    write_r3d(tmp_path / "arm.r3d", ScanReader(synth_bare), every=2)
+    sid = state.ensure_session().id
+    with c.websocket_connect("/ws") as ws:
+        json.loads(ws.receive_text())
+        with open(tmp_path / "arm.r3d", "rb") as fh:
+            r = c.post(f"/api/sessions/{sid}/scans/import", files={"file": ("arm.r3d", fh, "application/octet-stream")})
+        assert r.status_code == 200, r.text
+        scan_id = r.json()["scan_id"]
+        # the synthetic export has no ground truth and MediaPipe cannot see a hand in a shaded mesh,
+        # so processing must stop with a clear E_NO_HAND (manual landmarks are the way on)
+        texts, _ = recv_until(ws, lambda d: (d["type"] == "scan.done" and d["scan_id"] == scan_id)
+                              or (d["type"] == "error" and d["code"] == "E_NO_HAND"), timeout=300)
+        assert texts[-1]["type"] == "scan.done" or "landmarks" in (texts[-1].get("hint") or "")
+        assert (state.scan_folder(scan_id) / "derived/skin_world_mm.ply").exists()
+    assert c.post(f"/api/sessions/{sid}/scans/import",
+                  files={"file": ("x.txt", b"hello", "text/plain")}).status_code == 415

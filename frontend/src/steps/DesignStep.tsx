@@ -22,6 +22,7 @@ export function DesignStep() {
   const comfort = useStore((s) => s.comfort);
   const after = useStore((s) => s.comfortAfter);
   const stamps = useStore((s) => s.stamps);
+  const detected = useStore((s) => s.detected);
   const [name, setName] = useState(params.name?.text ?? "");
   const nameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -98,6 +99,12 @@ export function DesignStep() {
           )}
         </div>
         {stamps.length > 0 && <div className="hint">{stamps.length} stamped with the phone</div>}
+        {(detected?.items.length ?? 0) > 0 && (
+          <button className="action secondary" style={{ marginTop: "0.4em" }} onClick={() => session.useDetected()}>
+            Use the {detected!.items.length} stickers found on the arm
+          </button>
+        )}
+        {detected?.strokes_url && <div className="hint">Marker drawing found: pick “My drawing”.</div>}
       </div>
       <div className="card" style={{ display: "flex", gap: "0.4em", alignItems: "center", flexWrap: "wrap" }}>
         <span>Comfort</span> <Key k="P" />

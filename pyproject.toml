@@ -24,6 +24,7 @@ dependencies = [
   "rtree>=1.2",
   "record3d>=1.4",
   "lxml>=5",
+  "pyliblzfse>=0.4",
   "networkx>=3",
 ]
 

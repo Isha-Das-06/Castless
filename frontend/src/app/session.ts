@@ -40,6 +40,10 @@ class Session {
       t.onMessage((m) => {
         if (m.type === "error") this.scheduler.onError();
         useStore.getState().apply(m, (id) => this.scheduler.onReady(id));
+        // a phone tap on the arm places the armed sticker in the design
+        if (m.type === "stamp.event" && t.kind === "ws") {
+          this.placeSticker(m.design, m.pos_mm as [number, number, number], m.normal as [number, number, number], "phone");
+        }
       }),
       t.onBinary((b) => {
         try {
@@ -89,6 +93,25 @@ class Session {
     this.send({ type: "sticker.place", id, design, pos_mm: pos, normal, scale: 1.1, rot_deg: 0, source });
     const stickers = [...(s.params.stickers ?? []), st].slice(-12);
     useStore.setState({ placing: null });
+    this.designChange({ stickers: stickers as DesignParams["stickers"] });
+  }
+
+  /** Stickers found on the arm in the scan colours become embossed stickers. */
+  useDetected(): void {
+    const s = useStore.getState();
+    const items = s.detected?.items ?? [];
+    if (!items.length) return;
+    const add = items.map((d, i) => ({
+      id: `det${i}_${Date.now() % 100000}`,
+      design: d.design,
+      pos_mm: d.pos_mm,
+      normal: d.normal,
+      size_mm: 20,
+      rot_deg: 0,
+      mode: "emboss" as const,
+      source: "detected" as const,
+    }));
+    const stickers = [...(s.params.stickers ?? []), ...add].slice(-12);
     this.designChange({ stickers: stickers as DesignParams["stickers"] });
   }
 

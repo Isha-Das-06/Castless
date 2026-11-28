@@ -152,6 +152,10 @@ class State:
         self.capture: Optional[CaptureJob] = None
         self.latest_req = -1
         self.armed_sticker: Optional[tuple[str, str]] = None
+        self.stamp_thread: Optional[threading.Thread] = None
+        self.stamp_offset = np.zeros(3)
+        self.recent_poses: list = []
+        self.recent_taps: list = []
         self.stickers: list[T.Sticker] = []
         self.last_design: dict[str, str] = {}  # scan_id -> design_id
         self.last_params: dict[str, T.DesignParams] = {}  # scan_id -> params of its latest design
@@ -323,6 +327,10 @@ class State:
         entry.state = "ready"
         self.hub.send(T.ScanStatusMsg(scan_id=entry.scan_id, label=entry.label, state="ready",
                                       frames=fusion.stats.seen))
+        try:
+            self.detect_colours(entry, ctx)
+        except Exception:  # noqa: BLE001  (colour detection is a bonus, never block the scan)
+            log.exception("sticker/marker detection failed")
         self.after_scan(entry)
 
     def after_scan(self, entry: ScanEntry) -> None:
@@ -388,13 +396,114 @@ class State:
                              trend=T.Trend(ml_per_day=round(tl.ml_per_day, 2), threshold_ml=round(tl.threshold_ml, 1),
                                            refit_in_days=None if tl.refit_in_days is None else round(tl.refit_in_days, 1)))
 
+    def detect_colours(self, entry: ScanEntry, ctx) -> None:
+        """Neon stickers -> stickers.detected; marker drawings -> derived/marker_strokes.json."""
+        from castless.capture.stickers import detect_marker_strokes, detect_stickers, skin_vertex_colors
+        from castless.core import xform
+        from castless.core.scanio import ScanReader
+
+        reader = ScanReader(entry.folder)
+        if not len(reader) or reader.frame(0).rgb is None:
+            return
+        V_world = xform.apply(ctx.T_world_arm, np.asarray(ctx.skin_arm.vertices))
+        colors = skin_vertex_colors(reader, V_world)
+        found = detect_stickers(ctx.skin_arm, colors)
+        strokes = detect_marker_strokes(ctx.skin_arm, colors, ctx.prof)
+        url = None
+        if strokes:
+            (entry.folder / "derived/marker_strokes.json").write_text(
+                json.dumps({"strokes_zs": [s.round(2).tolist() for s in strokes]}))
+            url = f"/api/scans/{entry.scan_id}/marker_strokes.json"
+        if found or strokes:
+            self.hub.send(T.StickersDetectedMsg(
+                items=[T.DetectedSticker(design=f["design"], pos_mm=tuple(map(float, f["pos_mm"])),
+                                         normal=tuple(map(float, f["normal"]))) for f in found],
+                strokes_url=url))
+
+    # ------------------------------------------------------------ stamp (phone tap)
+
+    def on_sticker_arm(self, sticker_id: str, design: str) -> None:
+        """Arm a sticker: the next phone tap on the arm places it (stamp.event)."""
+        self.armed_sticker = (sticker_id, design)
+        if self.stamp_thread is not None and self.stamp_thread.is_alive():
+            return
+        ref = self.reference_scan()
+        if ref is None:
+            self.hub.send(T.ErrorMsg(code="E_BAD_REQUEST", message="scan the arm before stamping"))
+            return
+        self.stamp_thread = threading.Thread(target=self._stamp_loop, args=(ref,), name="stamp", daemon=True)
+        self.stamp_thread.start()
+
+    def stamp_poses(self, ref: str):
+        """Live: Record3D's full-rate pose stream. Replay: a recorded stamp_poses.npz next to the scan."""
+        from castless.core.scanio import frames_root
+
+        if self.mode == "live":
+            from castless.capture.sources.record3d_live import Record3DSource
+
+            src = Record3DSource()
+            src.start()
+            try:
+                yield from src.poses()
+            finally:
+                src.stop()
+            return
+        p = frames_root(self.scan_folder(ref)) / "stamp_poses.npz"
+        if not p.exists():
+            self.hub.send(T.ErrorMsg(code="E_NO_DEVICE", message="no phone stream to stamp with",
+                                     hint="Use live mode, or record stamp_poses.npz with the scan"))
+            return
+        z = np.load(p)
+        t0 = time.perf_counter()
+        for t, Tm in zip(z["t"], z["T_wc"]):
+            if self.speed > 0:
+                wait = (t - z["t"][0]) / self.speed - (time.perf_counter() - t0)
+                if wait > 0:
+                    time.sleep(wait)
+            yield float(t), Tm
+
+    def _stamp_loop(self, ref: str) -> None:
+        from castless.capture.stamp import TapDetector, skin_query_from_mesh
+        from castless.core import xform
+
+        ctx = self.context(ref)
+        T_wa = ctx.T_world_arm  # (not "T": that name is the types module here)
+        V_w = xform.apply(T_wa, np.asarray(ctx.skin_arm.vertices)) / 1000.0
+        det = TapDetector(offset_cam_m=self.stamp_offset, skin_query=skin_query_from_mesh(V_w, ctx.skin_arm.faces))
+        Ti = xform.inv(T_wa)
+        try:
+            for t, T_wc in self.stamp_poses(ref):
+                self.recent_poses.append((t, T_wc))
+                if len(self.recent_poses) > 600:
+                    del self.recent_poses[:-600]
+                ev = det.feed(t, T_wc)
+                if ev is None or self.armed_sticker is None:
+                    continue
+                self.recent_taps.append(ev.T_wc)
+                sid, design = self.armed_sticker
+                pos = xform.apply(Ti, ev.snap_world_m[None] * 1000.0)[0]
+                nrm = xform.apply_dir(Ti, ev.normal[None])[0]
+                self.hub.send(T.StampEventMsg(sticker_id=sid, design=design, pos_mm=tuple(map(float, pos)),
+                                              normal=tuple(map(float, nrm)), snap_dist_mm=round(ev.snap_dist_m * 1000, 1)))
+                self.armed_sticker = None
+                return
+        except Exception as e:  # noqa: BLE001
+            log.exception("stamp failed")
+            self.hub.send(T.ErrorMsg(code="E_NO_DEVICE", message=f"stamp stream failed: {e}"))
+
     def job_error(self, entry: ScanEntry, err: BaseException) -> None:
+        from castless.geometry.landmarks import NoHandError
+
         msg = str(err)
-        code = msg.split(":")[0] if msg.startswith("E_") else "E_INTERNAL"
+        hint = None
+        if isinstance(err, NoHandError):
+            code, hint = "E_NO_HAND", "Click wrist, thumb base, thumb tip and middle knuckle (PUT /landmarks)"
+        else:
+            code = msg.split(":")[0] if msg.startswith("E_") else "E_INTERNAL"
         if code not in T.ErrorCode.__args__:  # type: ignore[attr-defined]
             code = "E_INTERNAL"
         entry.state = "error"
-        self.hub.send(T.ErrorMsg(code=code, message=msg, recoverable=True))
+        self.hub.send(T.ErrorMsg(code=code, message=msg, recoverable=True, hint=hint))
         self.hub.send(T.ScanStatusMsg(scan_id=entry.scan_id, label=entry.label, state="error"))
 
     # ------------------------------------------------------------ designs
@@ -541,7 +650,7 @@ class State:
         elif isinstance(cmd, T.DesignPreviewCmd):
             self.submit_preview(cmd)
         elif isinstance(cmd, T.StickerArmCmd):
-            self.armed_sticker = (cmd.sticker_id, cmd.design)
+            self.on_sticker_arm(cmd.sticker_id, cmd.design)
         elif isinstance(cmd, T.StickerPlaceCmd):
             self.on_sticker_place(cmd)
         elif isinstance(cmd, T.OutputsRequestCmd):

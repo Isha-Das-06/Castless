@@ -4,12 +4,18 @@ from __future__ import annotations
 import json
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Query
+import zipfile
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 
 from castless.core import types as T
 from castless.core.scanio import read_json, write_json
 from castless.core.wire import pack_cmesh
+
+
+MAX_UPLOAD = 2 * 1024 ** 3  # 2 GB
 
 
 def router(state) -> APIRouter:
@@ -59,6 +65,86 @@ def router(state) -> APIRouter:
             out["pressure"] = skin_pressure(ctx, params, with_relief=True)  # comfort "after"
             out["pressure_before"] = skin_pressure(ctx, params, with_relief=False)
         return Response(pack_cmesh(V, F, out, kind="skin", id=scan_id), media_type="application/octet-stream")
+
+    @r.get("/scans/{scan_id}/marker_strokes.json")
+    def marker_strokes(scan_id: str):
+        from fastapi.responses import FileResponse
+
+        p = folder_or_404(scan_id) / "derived/marker_strokes.json"
+        if not p.exists():
+            raise HTTPException(404, "no marker strokes")
+        return FileResponse(p, media_type="application/json")
+
+    @r.post("/sessions/{sid}/scans/import")
+    async def import_scan(sid: str, file: UploadFile, label: str = "A"):
+        """Import a Record3D .r3d export as a new scan, then process it like a live one."""
+        import tempfile
+
+        from castless.capture.sources.r3d_import import import_r3d
+        from castless.core.scanio import new_id, scan_dir
+
+        sess = state.ensure_session()
+        if sid != sess.id:
+            raise HTTPException(409, "not the active session")
+        if label not in ("A", "B"):
+            raise HTTPException(422, "label must be A or B")
+        if not (file.filename or "").lower().endswith(".r3d"):
+            raise HTTPException(415, "send a Record3D .r3d export")
+        scan_id = new_id("scan")
+        folder = scan_dir(sid, scan_id, state.root)
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td) / "upload.r3d"
+            size = 0
+            with open(tmp, "wb") as fh:
+                while chunk := await file.read(1 << 20):
+                    size += len(chunk)
+                    if size > MAX_UPLOAD:
+                        raise HTTPException(413, "file too large")
+                    fh.write(chunk)
+            try:
+                import_r3d(tmp, folder, scan_id, label)
+            except (ValueError, KeyError, zipfile.BadZipFile) as e:
+                raise HTTPException(422, f"could not read the export: {e}")
+        from castless.server.live import ScanEntry
+
+        entry = ScanEntry(scan_id, folder, label, state="processing")
+        state.scans[scan_id] = entry
+
+        def run():
+            from castless.capture.fusion import fuse_source
+            from castless.capture.sources.replay import ReplaySource
+
+            fusion = fuse_source(ReplaySource(folder, speed=0, load_rgb=False))
+            state.finish_scan(entry, fusion)
+
+        state.jobs.submit(run, on_error=lambda err: state.job_error(entry, err))
+        return {"scan_id": scan_id}
+
+    @r.post("/stamp/calibrate")
+    def calibrate(body: dict):
+        """Three taps on one known point (a landmark name, or ``target_mm`` in ArmFrame) -> tap offset."""
+        from castless.capture.stamp import calibrate as fit
+        from castless.core import xform
+
+        ref = state.reference_scan()
+        if ref is None:
+            raise HTTPException(409, "scan first")
+        taps = state.recent_taps[-3:]
+        if len(taps) < 3:
+            raise HTTPException(409, f"need 3 taps, have {len(taps)}")
+        ctx = state.context(ref)
+        if "landmark" in body:
+            if body["landmark"] not in T.LANDMARK_NAMES:
+                raise HTTPException(422, "unknown landmark")
+            target = np.array(getattr(ctx.landmarks.pts_mm, body["landmark"]), float)
+        else:
+            target = np.array(body.get("target_mm", []), float)
+            if target.shape != (3,):
+                raise HTTPException(422, "target_mm must be [x, y, z]")
+        target_w = xform.apply(ctx.T_world_arm, target[None])[0] / 1000.0
+        o, rms = fit(taps, target_w)
+        state.stamp_offset = o
+        return {"offset_cam_m": o.tolist(), "rms_mm": round(rms * 1000, 2)}
 
     @r.put("/scans/{scan_id}/landmarks")
     def put_landmarks(scan_id: str, body: dict):
