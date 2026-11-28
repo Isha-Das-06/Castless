@@ -100,7 +100,8 @@ class CaptureJob:
                 fast = getattr(self.source, "speed", 1.0) == 0
                 if (now - t_last_pts) >= 1 / self.POINT_HZ or (fast and self.frames % 6 == 0):
                     t_last_pts = now
-                    if self.fusion.table is not None:
+                    # dots from the start, even before the table is found (ARKit's y is already up)
+                    if self.fusion.stats.integrated > 0:
                         st.hub.send_binary(self.fusion.point_frame(0 if e.label == "A" else 1, self.frames))
                     self._status("streaming", fps=self.frames / max(now - t0, 1e-3))
                 if (now - t_last_cov) >= self.COVERAGE_EVERY_S or (fast and self.frames % 24 == 0):
@@ -111,6 +112,10 @@ class CaptureJob:
                         st.hub.send(T.ScanCoverageMsg(scan_id=e.scan_id, pct=cov["pct"],
                                                       regions=T.CoverageRegions(**cov["regions"]),
                                                       prompt=cov["prompt"], focus_region=cov["focus_region"]))
+                    else:
+                        st.hub.send(T.ScanCoverageMsg(
+                            scan_id=e.scan_id, pct=0.0, regions=T.CoverageRegions(thumb=0, wrist=0, forearm=0),
+                            prompt="Looking for the table: point the phone down at the arm for a moment"))
         except SourceError as err:
             st.hub.send(T.ErrorMsg(code=err.code, message=str(err), recoverable=True, hint=err.hint))
             self._status("error")

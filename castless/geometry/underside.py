@@ -30,7 +30,8 @@ class ArmParts:
 
 
 def estimate_underside(skin: trimesh.Trimesh, table_y: float, dz: float = 2.0, n_arc: int = 40,
-                       min_gap_mm: float = 2.0, trim_mm: float = 10.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+                       min_gap_mm: float = 2.0, trim_mm: float = 10.0,
+                       hand_z: float = 5.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Estimated patch (V, F) and the section centre (z, cy) per used slice."""
     z_lo, z_hi = float(skin.vertices[:, 2].min()) + dz / 2, float(skin.vertices[:, 2].max()) - dz / 2
     zs = np.arange(z_lo, z_hi, dz)
@@ -41,8 +42,12 @@ def estimate_underside(skin: trimesh.Trimesh, table_y: float, dz: float = 2.0, n
         arc = None
         if loop is not None and not loop[1]:
             pts = loop[0]
-            if np.linalg.norm(pts[0] - pts[-1]) >= min_gap_mm:  # a real opening, not a tiny tear
-                arc = completion_arc(pts, table_y, n_arc, forearm=z >= 0)
+            # forearm and wrist only: the hand lies flat on the table (nothing hidden to fill), and the
+            # thumb/hand sections have odd shapes whose ellipse fits shot out as spikes on a real scan
+            if z >= hand_z and np.linalg.norm(pts[0] - pts[-1]) >= min_gap_mm:  # a real opening, not a tear
+                arc = completion_arc(pts, table_y, n_arc, forearm=True)
+                if arc is not None and not _plausible(arc, pts, table_y):
+                    arc = None
             if arc is not None and arc[0, 0] > arc[-1, 0]:
                 arc = arc[::-1]  # consistent left-to-right order so strips do not twist
         arcs.append(arc)
@@ -77,6 +82,15 @@ def estimate_underside(skin: trimesh.Trimesh, table_y: float, dz: float = 2.0, n
     if np.mean(n[:, 1] * (cen[:, 1] - cy)) < 0:
         Fp = Fp[:, ::-1]
     return Vp, Fp, np.array(centres)
+
+
+def _plausible(arc: np.ndarray, pts: np.ndarray, table_y: float) -> bool:
+    """An underside arc must stay under the scanned top and close to the scanned width."""
+    top = float(pts[:, 1].max())
+    x_lo, x_hi = float(pts[:, 0].min()), float(pts[:, 0].max())
+    w = max(x_hi - x_lo, 1.0)
+    return bool(arc[:, 1].max() <= top + 1.0 and arc[:, 1].min() >= table_y - 1.0
+                and arc[:, 0].min() >= x_lo - 0.3 * w and arc[:, 0].max() <= x_hi + 0.3 * w)
 
 
 def _smooth_runs(zs: np.ndarray, arcs: list, trim_mm: float = 10.0, median_w: int = 5,
