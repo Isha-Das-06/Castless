@@ -229,6 +229,12 @@ class State:
                 best = (key, f"{meta.parent.parent.parent.name}/{meta.parent.name}")
         return best[1] if best else None
 
+    def source_of(self, name: str) -> Optional[str]:
+        try:
+            return json.loads((self.resolve_recording(name) / "meta.json").read_text()).get("source")
+        except (ValueError, OSError):
+            return None
+
     def pick_recording(self, label: str) -> Optional[str]:
         """Backend replay: scan A replays the chosen recording; the rescan prefers a recording labelled B
         from the same recorded session (so a demo replays bare arm, then sleeve)."""
@@ -249,6 +255,11 @@ class State:
         for name in recs:
             if name != chosen and name.split("/")[0] == group and label_of(name) == "B":
                 return name
+        if self.source_of(chosen) in ("r3d", "stray"):
+            # A real arm must not be compared with the synthetic swollen arm (a real demo showed
+            # "+119 mL"): only another phone recording counts as its rescan.
+            phone_b = [n for n in recs if n != chosen and label_of(n) == "B" and self.source_of(n) in ("r3d", "stray")]
+            return phone_b[-1] if phone_b else None
         for name in recs:
             if name != chosen and label_of(name) == "B":
                 return name
@@ -321,6 +332,9 @@ class State:
             else:
                 rec = replay_of or self.pick_recording(label)
                 if rec is None:
+                    if label == "B":
+                        raise ValueError("No rescan recording yet: on the phone page, send the second scan "
+                                         "with \"Rescan\" selected")
                     raise ValueError("no recording to replay")
                 create_replay_scan(folder, self.resolve_recording(rec), scan_id, label)
                 sp = self.speed if speed is None else speed

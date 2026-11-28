@@ -356,6 +356,8 @@ def test_phone_upload_becomes_the_replayed_recording(server, synth_bare, tmp_pat
             texts, _ = recv_until(ws, lambda d: d["type"] == "hello" and d.get("recording") == name)
             assert name in texts[-1]["recordings"]
             assert state.pick_recording("A") == name
+            # a real (phone) arm is rescanned only with a phone recording, never the synthetic sleeve
+            assert state.pick_recording("B") == rz.json()["recording"]
             # not processed as a scan of its own: it waits to be replayed
             assert not any(d["type"] == "scan.status" and d["scan_id"] == r.json()["scan_id"] for d in texts)
             ws.send_text(json.dumps({"type": "scan.start", "label": "A"}))
