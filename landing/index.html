@@ -19,7 +19,7 @@
 html{scroll-behavior:smooth;scroll-padding-top:72px}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
 a{color:inherit}
-img{max-width:100%;display:block}
+img{max-width:100%;height:auto;display:block}
 .band{padding-block:clamp(48px,7vw,112px);padding-inline:max(5vw,16px)}
 .wrap{max-width:1240px;margin-inline:auto}
 /* header */
@@ -67,8 +67,7 @@ nav.menu a:hover{background:#1c2027}
 .play:hover{background:var(--vd)}
 .play:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .vid.playing .play{display:none}
-.pair{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:clamp(24px,3vw,40px);align-items:center}
-.facts{list-style:none;margin:0;padding:0;display:grid;gap:22px}
+.facts{list-style:none;margin:clamp(28px,4vw,48px) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px)}
 .facts li{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:14px}
 .facts b{font-size:20px;letter-spacing:-.01em}
 .facts span{color:var(--muted)}
@@ -123,7 +122,7 @@ footer{background:var(--paper)}
 .strip{grid-template-columns:1fr}
 .made{border-left:0;padding-left:0}
 .cols{grid-template-columns:1fr}
-.pair{grid-template-columns:1fr}
+.facts{grid-template-columns:1fr}
 .play{font-size:15px;padding:10px 18px 10px 12px}
 .cols article+article{border-left:0;border-top:1px solid var(--line)}
 .ask .q{font-size:26px}
@@ -177,17 +176,11 @@ footer{background:var(--paper)}
         <video id="demo" src="castless_explainer.mp4" poster="poster.jpg" preload="metadata" playsinline controls width="1280" height="720" aria-label="Castless explainer video, about two minutes, with captions"></video>
         <button class="play" id="play" type="button" aria-label="Play the explainer video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg><span>Watch the demo · 1:53</span></button>
       </figure>
-      <div class="pair">
-        <figure class="shot" style="margin:0">
-          <img src="app.png" width="1920" height="1080" alt="The Castless workstation on its Rescan step: the phone video with the new splint drawn on the arm, the swelling map in 3D, and the volume change" loading="lazy">
-          <figcaption>The workstation, Rescan step: your video, the refit splint on it, and what changed.</figcaption>
-        </figure>
-        <ul class="facts">
-          <li><b>One sweep</b><span>An iPhone video of the forearm, elbow to knuckles.</span></li>
-          <li><b>One part</b><span>A vented splint that passes its print checks: watertight, one piece, walls thick enough.</span></li>
-          <li><b>One rescan</b><span>The same arm days later; the old splint is checked and a new one is built.</span></li>
-        </ul>
-      </div>
+      <ul class="facts">
+        <li><b>One sweep</b><span>An iPhone video of the forearm, elbow to knuckles.</span></li>
+        <li><b>One part</b><span>A vented splint that passes its print checks: watertight, one piece, walls thick enough.</span></li>
+        <li><b>One rescan</b><span>The same arm days later. The old splint is checked and a new one is built.</span></li>
+      </ul>
     </div>
   </section>
 
