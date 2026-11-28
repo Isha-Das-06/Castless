@@ -6,6 +6,7 @@
 // sticker is picked and the click missed, snap to the nearest solid splint within a few mm.
 import { useEffect } from "react";
 import * as THREE from "three";
+import { DecalGeometry } from "three/examples/jsm/geometries/DecalGeometry.js";
 
 import { engineRef } from "../app/Viewport";
 import { session } from "../app/session";
@@ -14,7 +15,6 @@ import { drawSticker } from "../ui/stickers";
 import { ensureBvh } from "./raycast";
 
 const SNAP_MM = 9; // how far from the click ray a solid part of the splint may be
-const LIFT_MM = 1.2; // decal sits just above the surface
 
 type StickerLike = { id: string; design: string; pos_mm: number[]; normal: number[]; size_mm?: number; rot_deg?: number };
 
@@ -32,26 +32,84 @@ function textureFor(design: string): THREE.CanvasTexture {
   return t;
 }
 
-function decal(st: StickerLike): THREE.Mesh {
+/**
+ * The splint's outward surface direction around a point: face normals within NEAR_MM, each turned
+ * away from the arm's axis, summed by area. Vent-hole walls point sideways and mostly cancel, so a
+ * sticker dropped on a hole's edge still lies flat on the splint.
+ */
+const NEAR_MM = 10;
+function outwardNormal(geo: THREE.BufferGeometry, p: THREE.Vector3): THREE.Vector3 {
+  const P = geo.getAttribute("position") as THREE.BufferAttribute;
+  const I = geo.index;
+  // the arm axis near p: centroid of the splint's vertices in a thin slice at p.z (ArmFrame, +z along the arm)
+  let cx = 0;
+  let cy = 0;
+  let k = 0;
+  for (let i = 0; i < P.count; i += 3) {
+    if (Math.abs(P.getZ(i) - p.z) < 6) {
+      cx += P.getX(i);
+      cy += P.getY(i);
+      k++;
+    }
+  }
+  const out = k ? new THREE.Vector3(p.x - cx / k, p.y - cy / k, 0) : new THREE.Vector3(0, 1, 0);
+  if (out.lengthSq() < 1e-6) out.set(0, 1, 0);
+  out.normalize();
+  const sum = new THREE.Vector3();
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const tri = I ? I.count : P.count;
+  const r2 = NEAR_MM * NEAR_MM;
+  for (let t = 0; t < tri; t += 3) {
+    const ia = I ? I.getX(t) : t;
+    a.fromBufferAttribute(P, ia);
+    if (a.distanceToSquared(p) > r2) continue;
+    b.fromBufferAttribute(P, I ? I.getX(t + 1) : t + 1);
+    c.fromBufferAttribute(P, I ? I.getX(t + 2) : t + 2);
+    n.subVectors(c, b).cross(a.clone().sub(b)); // length = 2 * area
+    if (n.dot(out) < 0) n.negate();
+    sum.add(n);
+  }
+  return sum.lengthSq() > 1e-9 ? sum.normalize() : out;
+}
+
+/** A sticker as a real decal: the icon projected onto the splint surface, curving with it. */
+function decal(st: StickerLike, mesh: THREE.Mesh): THREE.Mesh | null {
   const size = (st.size_mm ?? 22) * 1.1;
+  const p = new THREE.Vector3(...(st.pos_mm as [number, number, number]));
+  if (![p.x, p.y, p.z].every(Number.isFinite)) return null;
+  const n = outwardNormal(mesh.geometry, p);
+  // the icon's top towards the fingers (-z) where possible
+  const up = Math.abs(n.z) > 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, -1);
+  const x = new THREE.Vector3().crossVectors(up, n).normalize();
+  const y = new THREE.Vector3().crossVectors(n, x);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, n));
+  if (st.rot_deg) q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(st.rot_deg)));
+  // DecalGeometry works in world space: carry the mesh-space pose across, build, and bring it back
+  mesh.updateMatrixWorld(true);
+  const pos = new THREE.Vector3();
+  const rot = new THREE.Quaternion();
+  const scl = new THREE.Vector3();
+  mesh.matrixWorld.decompose(pos, rot, scl);
+  const wp = p.clone().applyMatrix4(mesh.matrixWorld);
+  const wq = rot.clone().multiply(q);
+  const depth = 10; // mm: the outer skin of the shell (the inner one faces away and is culled)
+  const geo = new DecalGeometry(mesh, wp, new THREE.Euler().setFromQuaternion(wq), new THREE.Vector3(size, size, depth).multiply(scl));
+  if (!geo.getAttribute("position")?.count) return null;
+  geo.applyMatrix4(mesh.matrixWorld.clone().invert());
   const mat = new THREE.MeshBasicMaterial({
     map: textureFor(st.design),
     transparent: true,
     alphaTest: 0.1,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
+    depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
   });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
-  const n = new THREE.Vector3(...(st.normal as [number, number, number])).normalize();
-  if (!Number.isFinite(n.x) || n.lengthSq() < 0.5) n.set(0, 1, 0);
-  // the plane faces +z: turn it to the normal, with the icon's top towards the elbow (+z) where possible
-  const up = Math.abs(n.z) > 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 0, 1);
-  const x = new THREE.Vector3().crossVectors(up, n).normalize();
-  const y = new THREE.Vector3().crossVectors(n, x);
-  m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, n));
-  if (st.rot_deg) m.rotateZ(THREE.MathUtils.degToRad(st.rot_deg));
-  m.position.set(...(st.pos_mm as [number, number, number])).addScaledVector(n, LIFT_MM);
+  const m = new THREE.Mesh(geo, mat);
   m.renderOrder = 3;
   m.name = `sticker:${st.id}`;
   return m;
@@ -116,7 +174,8 @@ export function StickerDecals() {
         parent.add(group);
       }
       const list = (useStore.getState().params.stickers ?? []) as StickerLike[];
-      const key = JSON.stringify(list.map((s) => [s.id, s.design, s.pos_mm, s.normal, s.size_mm, s.rot_deg]));
+      const mesh = eng.splint.mesh;
+      const key = (mesh?.uuid ?? "") + JSON.stringify(list.map((s) => [s.id, s.design, s.pos_mm, s.size_mm, s.rot_deg]));
       if (key === last) return;
       last = key;
       for (const c of [...group.children]) {
@@ -125,7 +184,11 @@ export function StickerDecals() {
         m.geometry.dispose();
         (m.material as THREE.Material).dispose();
       }
-      for (const st of list) group.add(decal(st));
+      if (!mesh) return;
+      for (const st of list) {
+        const d = decal(st, mesh);
+        if (d) group.add(d);
+      }
     };
 
     // after every other click listener (the Viewport's places a direct hit and clears `placing`)
