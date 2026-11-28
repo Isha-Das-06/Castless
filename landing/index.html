@@ -62,12 +62,20 @@ nav.menu a:hover{background:#1c2027}
 /* engine */
 .engine h2,.fuse h2,.audience h2{font-weight:600;font-size:clamp(30px,3.6vw,48px);line-height:1.08;letter-spacing:-.025em;margin:0 0 .8em;max-width:24ch;text-wrap:balance}
 .shot{border-radius:14px;overflow:hidden;border:1px solid var(--line);box-shadow:0 30px 60px -30px rgba(10,12,15,.35);background:var(--ink);position:relative}
-.vid video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--ink)}
-.play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:12px;border:0;border-radius:999px;background:var(--v);color:#fff;font:600 17px/1 var(--sans);padding:14px 24px 14px 16px;cursor:pointer;box-shadow:0 14px 40px -12px rgba(232,105,42,.8)}
-.play svg{width:28px;height:28px;background:#fff;color:var(--v);border-radius:50%;padding:6px}
-.play:hover{background:var(--vd)}
-.play:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.vid.playing .play{display:none}
+.vid{max-width:calc((100vh - 170px) * 16 / 9);margin-inline:auto!important}
+.vid video{display:block;width:100%;height:auto;aspect-ratio:16/9;background:var(--ink);cursor:pointer}
+.vbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:28px 16px 12px;background:linear-gradient(transparent,rgba(10,12,15,.85));color:#fff;font:600 14px/1 var(--sans);transition:opacity .25s}
+.vid.playing:not(:hover):not(:focus-within) .vbar{opacity:0}
+.vbar button{flex:none;display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
+.vbar button:hover{background:rgba(255,255,255,.26)}
+.vbar button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.vbar svg{width:20px;height:20px}
+.vbar .vt{font-variant-numeric:tabular-nums;min-width:3.2em;text-align:center}
+.vbar input[type=range]{flex:1;min-width:60px;accent-color:var(--v);height:6px;cursor:pointer}
+.vbar .snd{width:auto;border-radius:999px;padding:0 14px 0 10px;gap:8px;display:flex;align-items:center;background:var(--v)}
+.vbar .snd.on{background:rgba(255,255,255,.14);padding:0;width:38px}
+.vbar .snd.on span{display:none}
+
 .facts{list-style:none;margin:clamp(28px,4vw,48px) 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px)}
 .facts li{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:14px}
 .facts b{font-size:20px;letter-spacing:-.01em}
@@ -77,6 +85,11 @@ nav.menu a:hover{background:#1c2027}
 .ask{position:relative;height:460vh;background:var(--paper)}
 .ask .stage{position:sticky;top:0;height:100svh;overflow:hidden}
 .ask canvas{position:absolute;inset:0;width:100%;height:100%}
+.ask canvas,.hero canvas{cursor:grab;touch-action:pan-y}
+.ask canvas.grabbing,.hero canvas.grabbing{cursor:grabbing}
+.drag-hint{position:absolute;right:max(5vw,16px);bottom:36px;z-index:3;display:flex;align-items:center;gap:8px;font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);pointer-events:none;transition:opacity .5s}
+.drag-hint svg{width:22px;height:22px;color:var(--v)}
+.drag-hint.gone{opacity:0}
 .ask .q{position:absolute;left:max(5vw,16px);right:max(5vw,16px);top:clamp(84px,12vh,120px);font-weight:600;font-size:clamp(26px,3.2vw,44px);line-height:1.1;letter-spacing:-.02em;max-width:22ch;z-index:2}
 .ask .q span{color:var(--v)}
 .ask .q small{display:block;font-weight:400;font-size:16px;letter-spacing:0;color:var(--muted);margin-top:.6em;max-width:44ch}
@@ -124,7 +137,7 @@ footer{background:var(--paper)}
 .made{border-left:0;padding-left:0}
 .cols{grid-template-columns:1fr}
 .facts{grid-template-columns:1fr}
-.play{font-size:15px;padding:10px 18px 10px 12px}
+
 .cols article+article{border-left:0;border-top:1px solid var(--line)}
 .ask .q{font-size:26px}
 .tag .t{font-size:13px}
@@ -173,9 +186,16 @@ footer{background:var(--paper)}
   <section class="band engine" id="engine">
     <div class="wrap">
       <h2>Our scan-to-splint engine turns one phone video into a splint you can print.</h2>
-      <figure class="shot vid" style="margin:0">
-        <video id="demo" src="castless_explainer.mp4" poster="poster.jpg" preload="metadata" playsinline controls width="1280" height="720" aria-label="Castless explainer video, about two minutes, with captions"></video>
-        <button class="play" id="play" type="button" aria-label="Play the explainer video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg><span>Watch the demo · 1:53</span></button>
+      <figure class="shot vid" style="margin:0 auto">
+        <video id="demo" src="castless_explainer.mp4" poster="poster.jpg" preload="auto" playsinline muted loop width="1280" height="720" aria-label="Castless explainer video, about two minutes"></video>
+        <div class="vbar" role="group" aria-label="Video controls">
+          <button id="vPlay" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="vPlayIcon" d="M8 5l11 7-11 7z" fill="currentColor"/></svg></button>
+          <span class="vt" id="vCur">0:00</span>
+          <input type="range" id="vSeek" min="0" max="1000" value="0" step="1" aria-label="Video timeline">
+          <span class="vt" id="vDur">1:53</span>
+          <button id="vMute" class="snd" type="button" aria-label="Turn the sound on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path id="vSndWave" d="M16 9l5 6m0-6l-5 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg><span>Sound on</span></button>
+          <button id="vFull" type="button" aria-label="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+        </div>
       </figure>
       <ul class="facts">
         <li><b>One sweep</b><span>An iPhone video of the forearm, elbow to knuckles.</span></li>
@@ -190,6 +210,7 @@ footer{background:var(--paper)}
       <canvas id="askCv" aria-hidden="true"></canvas>
       <h2 class="q" id="q"></h2>
       <div id="tags"></div>
+      <div class="drag-hint" id="dragHint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h16M4 12l4-4M4 12l4 4M20 12l-4-4M20 12l-4 4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Drag to turn the arm</div>
       <div class="scroll-ctl">
         <button class="btn" id="nextQ" type="button">Scroll <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16m-6-6 6 6 6-6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></button>
         <div class="bar"><div id="prog"></div></div>
@@ -290,12 +311,56 @@ if (location.pathname.startsWith("/landing")) {
   for (const id of ["openApp", "openApp2"]) document.getElementById(id).hidden = false;
 }
 
-// the play button starts the video and gets out of the way
+// the demo plays by itself (muted, as browsers require) while it is on screen; own controls below it
 const vid = document.getElementById("demo");
 const vfig = vid.closest(".vid");
-document.getElementById("play").addEventListener("click", () => { vid.play().catch(() => undefined); });
-vid.addEventListener("play", () => vfig.classList.add("playing"));
-vid.addEventListener("pause", () => { if (vid.currentTime === 0) vfig.classList.remove("playing"); });
+const vPlay = document.getElementById("vPlay"), vPlayIcon = document.getElementById("vPlayIcon");
+const vSeek = document.getElementById("vSeek"), vCur = document.getElementById("vCur"), vDur = document.getElementById("vDur");
+const vMute = document.getElementById("vMute"), vWave = document.getElementById("vSndWave");
+const fmt = (t) => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+let userPaused = false;
+const togglePlay = () => {
+  if (vid.paused) { userPaused = false; vid.play().catch(() => undefined); }
+  else { userPaused = true; vid.pause(); }
+};
+vPlay.addEventListener("click", togglePlay);
+vid.addEventListener("click", togglePlay);
+const syncPlay = () => {
+  const on = !vid.paused;
+  vfig.classList.toggle("playing", on);
+  vPlayIcon.setAttribute("d", on ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5l11 7-11 7z");
+  vPlay.setAttribute("aria-label", on ? "Pause" : "Play");
+};
+vid.addEventListener("play", syncPlay);
+vid.addEventListener("pause", syncPlay);
+vid.addEventListener("loadedmetadata", () => { vDur.textContent = fmt(vid.duration); });
+let seeking = false;
+vid.addEventListener("timeupdate", () => {
+  vCur.textContent = fmt(vid.currentTime);
+  if (!seeking && vid.duration) vSeek.value = String(Math.round((vid.currentTime / vid.duration) * 1000));
+});
+vSeek.addEventListener("input", () => {
+  seeking = true;
+  if (vid.duration) { vid.currentTime = (Number(vSeek.value) / 1000) * vid.duration; vCur.textContent = fmt(vid.currentTime); }
+});
+vSeek.addEventListener("change", () => { seeking = false; });
+const syncMute = () => {
+  const on = !vid.muted;
+  vMute.classList.toggle("on", on);
+  vWave.setAttribute("d", on ? "M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" : "M16 9l5 6m0-6l-5 6");
+  vMute.setAttribute("aria-label", on ? "Mute" : "Turn the sound on");
+};
+vMute.addEventListener("click", () => { vid.muted = !vid.muted; if (!vid.muted && vid.paused) { userPaused = false; vid.play().catch(() => undefined); } });
+vid.addEventListener("volumechange", syncMute);
+document.getElementById("vFull").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else (vfig.requestFullscreen ? vfig : vid).requestFullscreen?.();
+});
+new IntersectionObserver(([e]) => {
+  if (e.isIntersecting && !userPaused) vid.play().catch(() => undefined);
+  else if (!e.isIntersecting && !vid.paused) vid.pause();
+}, { threshold: 0.4 }).observe(vid);
+syncPlay(); syncMute();
 
 // header colour follows the band under it
 const hdr = document.getElementById("hdr");
@@ -385,6 +450,48 @@ const pts = (flat, color, size, opacity) => {
 
 const H = scene3(document.getElementById("heroCv"), {});
 const A = scene3(document.getElementById("askCv"), {});
+
+// drag to turn (yaw) and tilt (pitch); a flick keeps spinning and slows down; the pointer's position
+// tilts the arm a little even without dragging
+const dragTurn = (canvas, onFirst) => {
+  const st = { yaw: 0, pitch: 0, vYaw: 0, hoverX: 0, hoverY: 0, last: 0, down: false };
+  let px = 0, py = 0, pt = 0;
+  canvas.addEventListener("pointerdown", (e) => {
+    st.down = true; px = e.clientX; py = e.clientY; pt = performance.now(); st.vYaw = 0;
+    canvas.setPointerCapture(e.pointerId); canvas.classList.add("grabbing");
+    onFirst?.();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    const r = canvas.getBoundingClientRect();
+    st.hoverX = ((e.clientX - r.left) / r.width) * 2 - 1;
+    st.hoverY = ((e.clientY - r.top) / r.height) * 2 - 1;
+    if (!st.down) return;
+    const now = performance.now(), dx = e.clientX - px, dy = e.clientY - py;
+    st.yaw += dx * 0.009;
+    st.pitch = Math.max(-0.7, Math.min(0.9, st.pitch + dy * 0.006));
+    st.vYaw = (dx * 0.009) / Math.max((now - pt) / 1000, 0.008);
+    px = e.clientX; py = e.clientY; pt = now; st.last = now;
+  });
+  const up = (e) => { if (!st.down) return; st.down = false; st.last = performance.now(); canvas.classList.remove("grabbing"); canvas.releasePointerCapture?.(e.pointerId); };
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointerleave", () => { if (!st.down) { st.hoverX = 0; st.hoverY = 0; } });
+  // per frame: momentum, then (after a few quiet seconds) drift back so the tags line up again
+  st.step = (dt, now) => {
+    if (!st.down) {
+      st.yaw += st.vYaw * dt;
+      st.vYaw *= Math.pow(0.04, dt);
+      if (now - st.last > 4000) {
+        st.yaw += (0 - st.yaw) * Math.min(dt * 0.8, 1);
+        st.pitch += (0 - st.pitch) * Math.min(dt * 0.8, 1);
+      }
+    }
+  };
+  return st;
+};
+const dragHint = document.getElementById("dragHint");
+const DH = dragTurn(H.canvas);
+const DA = dragTurn(A.canvas, () => dragHint.classList.add("gone"));
 let running = !reduce;
 const spinBtn = document.getElementById("spin");
 const spinIco = document.getElementById("spinIco");
@@ -430,7 +537,9 @@ fetch("cloud.json").then((r) => r.json()).then((d) => {
     const wide = H.canvas.clientWidth > 760;
     place(H, wide ? 560 : 640, wide ? -120 : 0, wide ? -30 : 0);
     if (running) yawH += dt;
-    H.group.rotation.y = -0.45 + 0.35 * Math.sin(yawH * 0.35);
+    DH.step(dt, now);
+    H.group.rotation.y = -0.45 + 0.35 * Math.sin(yawH * 0.35) + DH.yaw + DH.hoverX * 0.12;
+    H.group.rotation.x = 0.12 + DH.pitch + DH.hoverY * 0.06;
     H.renderer.render(H.scene, H.cam);
     // questions: the arm turns to each step, tags ride on landmarks
     const p = askProgress();
@@ -438,7 +547,10 @@ fetch("cloud.json").then((r) => r.json()).then((d) => {
     prog.style.width = `${(p * 100).toFixed(1)}%`;
     const target = STEPS[step].yaw;
     yawA += (target - yawA) * Math.min(dt * 3, 1);
-    A.group.rotation.y = yawA;
+    DA.step(dt, now);
+    const sway = running && !DA.down ? 0.12 * Math.sin(now / 1000 * 0.6) : 0;
+    A.group.rotation.y = yawA + DA.yaw + sway + DA.hoverX * 0.15;
+    A.group.rotation.x = 0.12 + DA.pitch + DA.hoverY * 0.08;
     place(A, A.canvas.clientWidth > 760 ? 560 : 820, 0, -40);
     A.renderer.render(A.scene, A.cam);
     const nodes = tagNodes();
