@@ -157,6 +157,31 @@ class ScanWriter:
         self.close()
 
 
+# ------------------------------------------------------------------- links
+
+
+def frames_root(folder: Path) -> Path:
+    """A replay scan keeps its own derived/ but reads frames from the recording it links to."""
+    folder = Path(folder)
+    link = folder / "link.json"
+    if link.exists():
+        target = Path(json.loads(link.read_text())["frames_from"])
+        if (target / "meta.json").exists():
+            return target
+    return folder
+
+
+def create_replay_scan(folder: Path, recording: Path, scan_id: str, label: str | None = None) -> ScanMeta:
+    """A new scan entry that replays ``recording`` (no frame copies)."""
+    folder = Path(folder)
+    (folder / "derived").mkdir(parents=True, exist_ok=True)
+    src_meta = ScanMeta.model_validate(read_json(frames_root(recording) / "meta.json"))
+    meta = src_meta.model_copy(update={"id": scan_id, "created_utc": utc_now(), "source": "replay", "label": label})
+    write_json(folder / "link.json", {"frames_from": str(frames_root(recording).resolve())})
+    write_json(folder / "meta.json", meta.model_dump(mode="json"))
+    return meta
+
+
 # ------------------------------------------------------------------- reader
 
 
@@ -172,9 +197,10 @@ class Frame:
 
 class ScanReader:
     def __init__(self, folder: Path):
-        self.folder = Path(folder)
+        self.folder = Path(folder)  # own folder: derived/ lives here
+        self.src = frames_root(self.folder)  # where frames, index and poses live
         self.meta = ScanMeta.model_validate(read_json(self.folder / "meta.json"))
-        idx = np.load(self.folder / "frames/index.npz")
+        idx = np.load(self.src / "frames/index.npz")
         self.t = idx["t"]
         self.T_wc = idx["T_wc"]
         self.has_depth = idx["has_depth"]
@@ -197,7 +223,7 @@ class ScanReader:
     def frame(self, i: int, load_rgb: bool = True) -> Frame:
         if not 0 <= i < len(self):
             raise IndexError(f"frame {i} out of range 0..{len(self) - 1}")
-        f = self.folder / "frames"
+        f = self.src / "frames"
         rgb = depth = conf = None
         if load_rgb:
             p = f / f"rgb/{i:06d}.jpg"
@@ -216,13 +242,13 @@ class ScanReader:
             yield self.frame(i, load_rgb)
 
     def events(self) -> list[dict]:
-        p = self.folder / "events.jsonl"
+        p = self.src / "events.jsonl"
         if not p.exists():
             return []
         return [json.loads(line) for line in p.read_text().splitlines() if line.strip()]
 
     def poses_hi(self) -> tuple[np.ndarray, np.ndarray] | None:
-        p = self.folder / "poses_hi.npz"
+        p = self.src / "poses_hi.npz"
         if not p.exists():
             return None
         z = np.load(p)

@@ -1,0 +1,460 @@
+"""Live server state and the WebSocket command handler.
+
+Threads: one capture thread per scan, one JobRunner (scan processing, exports), one geometry worker
+(design previews, latest-wins). All outgoing messages go through the Hub (ordered, logged).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
+
+from castless import config
+from castless.core import types as T
+from castless.core.cache import LRU, param_hash
+from castless.core.scanio import (ScanWriter, create_replay_scan, create_session, design_dir, load_session, new_id,
+                                  scan_dir, session_dir, utc_now)
+from castless.core.wire import pack_cmesh
+from castless.server.jobs import JobRunner, LatestWinsWorker
+from castless.server.ws import Hub
+
+log = logging.getLogger("castless.live")
+
+
+@dataclass
+class ScanEntry:
+    scan_id: str
+    folder: Path
+    label: str = "A"
+    state: str = "streaming"
+    warnings: list = field(default_factory=list)
+    coverage: dict = field(default_factory=dict)
+
+
+class CaptureJob:
+    """Reads a frame source, fuses, streams point frames / status / coverage, records live frames."""
+
+    POINT_HZ = 8.0
+    COVERAGE_EVERY_S = 1.0
+
+    def __init__(self, state: "State", entry: ScanEntry, source, record: bool):
+        self.state, self.entry, self.source, self.record = state, entry, source, record
+        self.stop_evt = threading.Event()
+        self.fusion = None
+        self.frames = 0
+        self.t = threading.Thread(target=self._run, name=f"capture-{entry.scan_id}", daemon=True)
+
+    def start(self) -> None:
+        self.t.start()
+
+    def stop(self) -> None:
+        self.stop_evt.set()
+
+    def _status(self, state: str, fps: float = 0.0, tracking: str = "normal") -> None:
+        self.entry.state = state
+        self.state.hub.send(T.ScanStatusMsg(scan_id=self.entry.scan_id, label=self.entry.label, state=state,
+                                            fps=round(fps, 1), frames=self.frames, tracking=tracking))
+
+    def _run(self) -> None:
+        from castless.capture.coverage import coverage_report
+        from castless.capture.fusion import Fusion
+        from castless.capture.sources.base import SourceError
+
+        st, e = self.state, self.entry
+        writer = None
+        try:
+            self.source.start()
+            self._status("streaming")
+            t_last_pts = t_last_cov = 0.0
+            t0 = time.perf_counter()
+            jumps_seen = 0
+            for f in self.source.frames():
+                if self.stop_evt.is_set():
+                    break
+                if self.fusion is None:
+                    self.fusion = Fusion(self.source.K_depth, self.source.depth_wh)
+                if self.record:
+                    if writer is None:
+                        meta = T.ScanMeta(id=e.scan_id, created_utc=utc_now(), source="record3d",
+                                          depth_wh=self.source.depth_wh, rgb_wh=self.source.rgb_wh,
+                                          K_rgb=np.asarray(self.source.K_rgb).tolist(), frame_count=0, fps=0.0,
+                                          device=self.source.device, label=e.label)
+                        writer = ScanWriter(e.folder, meta)
+                    writer.add_frame(f.t, f.T_wc, f.rgb, f.depth_mm, f.conf)
+                    writer.add_pose(f.t, f.T_wc)
+                self.fusion.add_frame(f)
+                self.frames += 1
+                now = time.perf_counter()
+                if self.fusion.stats.rejected_jump > jumps_seen:
+                    jumps_seen = self.fusion.stats.rejected_jump
+                    st.hub.send(T.ErrorMsg(code="E_TRACKING_JUMP", message="Tracking jumped; frame skipped",
+                                           recoverable=True, hint="Move the phone more slowly"))
+                fast = getattr(self.source, "speed", 1.0) == 0
+                if (now - t_last_pts) >= 1 / self.POINT_HZ or (fast and self.frames % 6 == 0):
+                    t_last_pts = now
+                    if self.fusion.table is not None:
+                        st.hub.send_binary(self.fusion.point_frame(0 if e.label == "A" else 1, self.frames))
+                    self._status("streaming", fps=self.frames / max(now - t0, 1e-3))
+                if (now - t_last_cov) >= self.COVERAGE_EVERY_S or (fast and self.frames % 24 == 0):
+                    t_last_cov = now
+                    if self.fusion.table is not None:
+                        cov = coverage_report(self.fusion.counts, self.fusion.table.n, self.fusion.table.d * 1000)
+                        e.coverage = cov
+                        st.hub.send(T.ScanCoverageMsg(scan_id=e.scan_id, pct=cov["pct"],
+                                                      regions=T.CoverageRegions(**cov["regions"]),
+                                                      prompt=cov["prompt"], focus_region=cov["focus_region"]))
+        except SourceError as err:
+            st.hub.send(T.ErrorMsg(code=err.code, message=str(err), recoverable=True, hint=err.hint))
+            self._status("error")
+            return
+        except Exception as err:  # noqa: BLE001
+            log.exception("capture failed")
+            st.hub.send(T.ErrorMsg(code="E_INTERNAL", message=f"capture failed: {err}", recoverable=True))
+            self._status("error")
+            return
+        finally:
+            try:
+                self.source.stop()
+            finally:
+                if writer is not None:
+                    writer.close()
+        if self.fusion is None or self.fusion.stats.integrated == 0:
+            st.hub.send(T.ErrorMsg(code="E_LOW_COVERAGE", message="No usable depth frames", recoverable=True,
+                                   hint="Scan again with the arm in view"))
+            self._status("error")
+            return
+        self.fusion.flush()
+        st.jobs.submit(lambda: st.finish_scan(e, self.fusion), on_error=lambda err: st.job_error(e, err))
+
+
+class State:
+    def __init__(self, root: Path | None = None, mode: str = "replay"):
+        self.root = Path(root or config.SESSIONS_DIR)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.hub = Hub()
+        self.jobs = JobRunner()
+        self.worker = LatestWinsWorker(self._run_preview)
+        self.mode = mode
+        self.recording: Optional[str] = None
+        self.speed = 1.0
+        self.session: Optional[T.SessionInfo] = None
+        self.scans: dict[str, ScanEntry] = {}
+        self.contexts: dict[str, object] = {}
+        self.previews = LRU(48)
+        self.capture: Optional[CaptureJob] = None
+        self.latest_req = -1
+        self.armed_sticker: Optional[tuple[str, str]] = None
+        self.stickers: list[T.Sticker] = []
+        self.last_design: dict[str, str] = {}  # scan_id -> design_id
+        self.lock = threading.RLock()
+
+    # ------------------------------------------------------------ session
+
+    def ensure_session(self) -> T.SessionInfo:
+        with self.lock:
+            if self.session is None:
+                self.new_session()
+            return self.session
+
+    def new_session(self, label: str = "", handedness: str = "right") -> T.SessionInfo:
+        with self.lock:
+            if self.capture is not None:
+                self.capture.stop()
+            self.session = create_session(label=label, handedness=handedness, root=self.root)
+            self.scans.clear()
+            self.contexts.clear()
+            self.last_design.clear()
+            self.stickers.clear()
+            self.latest_req = -1
+            self.hub.set_session(self.session.id, session_dir(self.session.id, self.root))
+            return self.session
+
+    def use_session(self, sid: str) -> T.SessionInfo:
+        with self.lock:
+            self.session = load_session(sid, self.root)
+            self.hub.set_session(sid, session_dir(sid, self.root))
+            return self.session
+
+    # ------------------------------------------------------------ lookup
+
+    def recordings(self) -> list[str]:
+        out = []
+        for meta in sorted(self.root.glob("*/scans/*/frames/index.npz")):
+            scan = meta.parent.parent
+            out.append(f"{scan.parent.parent.name}/{scan.name}")
+        for meta in sorted(config.DEMO_DATA_DIR.glob("*/frames/index.npz")):
+            out.append(f"demo/{meta.parent.parent.name}")
+        return out
+
+    def resolve_recording(self, name: str) -> Path:
+        parts = name.split("/")
+        if len(parts) != 2 or not all(T.is_safe_id(p) for p in parts):
+            raise ValueError(f"bad recording name {name!r}")
+        p = config.DEMO_DATA_DIR / parts[1] if parts[0] == "demo" else scan_dir(parts[0], parts[1], self.root)
+        if not (p / "meta.json").exists():
+            raise ValueError(f"unknown recording {name!r}")
+        return p
+
+    def scan_folder(self, scan_id: str) -> Path:
+        if not T.is_safe_id(scan_id):
+            raise KeyError(scan_id)
+        e = self.scans.get(scan_id)
+        if e is not None:
+            return e.folder
+        hits = list(self.root.glob(f"*/scans/{scan_id}"))
+        if not hits:
+            raise KeyError(scan_id)
+        return hits[0]
+
+    def context(self, scan_id: str):
+        from castless.pipeline import process_scan
+
+        with self.lock:
+            ctx = self.contexts.get(scan_id)
+        if ctx is None:
+            ctx = process_scan(self.scan_folder(scan_id))
+            with self.lock:
+                self.contexts[scan_id] = ctx
+        return ctx
+
+    def design_folder(self, did: str) -> Path:
+        if not T.is_safe_id(did):
+            raise KeyError(did)
+        hits = list(self.root.glob(f"*/designs/{did}"))
+        if not hits:
+            raise KeyError(did)
+        return hits[0]
+
+    # ------------------------------------------------------------ scans
+
+    def start_scan(self, label: str = "A", source: Optional[str] = None, replay_of: Optional[str] = None,
+                   speed: Optional[float] = None) -> str:
+        from castless.capture.sources.replay import ReplaySource
+
+        sess = self.ensure_session()
+        with self.lock:
+            if self.capture is not None and self.capture.t.is_alive():
+                raise RuntimeError("a scan is already running")
+            scan_id = new_id("scan")
+            folder = scan_dir(sess.id, scan_id, self.root)
+            entry = ScanEntry(scan_id, folder, label)
+            src_kind = source or ("record3d" if self.mode == "live" else "replay")
+            if src_kind == "record3d":
+                from castless.capture.sources.record3d_live import Record3DSource
+
+                folder.mkdir(parents=True, exist_ok=True)
+                job = CaptureJob(self, entry, Record3DSource(), record=True)
+            else:
+                rec = replay_of or self.recording or (self.recordings() or [None])[0]
+                if rec is None:
+                    raise ValueError("no recording to replay")
+                create_replay_scan(folder, self.resolve_recording(rec), scan_id, label)
+                job = CaptureJob(self, entry, ReplaySource(folder, speed=self.speed if speed is None else speed,
+                                                           load_rgb=False), record=False)
+            self.scans[scan_id] = entry
+            self.capture = job
+        job.start()
+        return scan_id
+
+    def stop_scan(self) -> None:
+        if self.capture is not None:
+            self.capture.stop()
+
+    def finish_scan(self, entry: ScanEntry, fusion) -> None:
+        from castless.geometry.skin import build_skin
+        from castless.pipeline import process_scan, wrist_circ_mm
+
+        job = f"scan_{entry.scan_id}"
+        emit = self._emitter(job)
+        entry.state = "processing"
+        self.hub.send(T.ScanStatusMsg(scan_id=entry.scan_id, label=entry.label, state="processing",
+                                      frames=fusion.stats.seen))
+        t0 = time.perf_counter()
+        emit("fuse", "start", None)
+        skin_w, table, _ = build_skin(entry.folder, fusion=fusion)
+        cov = np.minimum(fusion.counts.lookup(np.asarray(skin_w.vertices)) / 5.0, 1.0).astype(np.float32)
+        np.save(entry.folder / "derived/coverage.npy", cov)
+        emit("fuse", "done", round((time.perf_counter() - t0) * 1000, 1))
+        ctx = process_scan(entry.folder, handedness=self.session.handedness if self.session else None,
+                           emit=lambda s, st, ms: None if s == "fuse" else emit(s, st, ms), force=False)
+        with self.lock:
+            self.contexts[entry.scan_id] = ctx
+            if entry.label == "A" and self.session is not None:
+                self.session = self.session.model_copy(update={"reference_scan_id": entry.scan_id})
+        self.hub.send(T.ScanDoneMsg(scan_id=entry.scan_id, skin_url=f"/api/scans/{entry.scan_id}/skin.cmesh",
+                                    wrist_circ_mm=round(wrist_circ_mm(ctx), 1)))
+        lm = ctx.landmarks
+        self.hub.send(T.LandmarksMsg(scan_id=entry.scan_id, pts_mm=lm.pts_mm, forearm_axis=(0.0, 0.0, 1.0)))
+        entry.state = "ready"
+        self.hub.send(T.ScanStatusMsg(scan_id=entry.scan_id, label=entry.label, state="ready",
+                                      frames=fusion.stats.seen))
+        self.after_scan(entry)
+
+    def after_scan(self, entry: ScanEntry) -> None:
+        """First splint for scan A; compare for scan B (slice 6)."""
+        if entry.label == "A":
+            self.submit_preview(T.DesignPreviewCmd(req_id=max(self.latest_req, 0), scan_id=entry.scan_id,
+                                                   quality="draft", params=T.DesignParams()))
+        else:
+            self.on_rescan(entry)
+
+    def on_rescan(self, entry: ScanEntry) -> None:
+        self.submit_preview(T.DesignPreviewCmd(req_id=max(self.latest_req, 0), scan_id=entry.scan_id,
+                                               quality="draft", params=T.DesignParams()))
+
+    def job_error(self, entry: ScanEntry, err: BaseException) -> None:
+        msg = str(err)
+        code = msg.split(":")[0] if msg.startswith("E_") else "E_INTERNAL"
+        if code not in T.ErrorCode.__args__:  # type: ignore[attr-defined]
+            code = "E_INTERNAL"
+        entry.state = "error"
+        self.hub.send(T.ErrorMsg(code=code, message=msg, recoverable=True))
+        self.hub.send(T.ScanStatusMsg(scan_id=entry.scan_id, label=entry.label, state="error"))
+
+    # ------------------------------------------------------------ designs
+
+    def _emitter(self, job_id: str):
+        def emit(step: str, state: str, ms: float | None) -> None:
+            if step in T.PipelineStepName.__args__:  # type: ignore[attr-defined]
+                self.hub.send(T.PipelineStepMsg(job_id=job_id, step=step, state=state, ms=ms))
+        return emit
+
+    def submit_preview(self, cmd: T.DesignPreviewCmd) -> None:
+        with self.lock:
+            self.latest_req = max(self.latest_req, cmd.req_id)
+        self.worker.submit(cmd)
+
+    def _run_preview(self, cmd: T.DesignPreviewCmd) -> None:
+        from castless.pipeline import finalize_design, preview_design
+
+        if cmd.req_id < self.latest_req and cmd.quality == "draft":
+            return  # a newer request is queued or done
+        try:
+            ctx = self.context(cmd.scan_id)
+            params = cmd.params
+            if self.stickers and not params.stickers:
+                params = params.model_copy(update={"stickers": list(self.stickers)})
+            emit = self._emitter(f"p{cmd.req_id}")
+            if cmd.quality == "final":
+                did = new_id("d")
+                sid = ctx.folder.parent.parent.name
+                r, _ = finalize_design(ctx, params, design_dir(sid, did, self.root), did, emit=emit)
+                with self.lock:
+                    self.last_design[cmd.scan_id] = did
+                glb, stl = f"/api/designs/{did}/shell.glb", f"/api/designs/{did}/shell.stl"
+            else:
+                r = preview_design(ctx, params, "draft", emit=emit)
+                did, glb, stl = None, None, None
+            key = f"{cmd.scan_id}_{r.params_hash}"
+            if key not in self.previews:
+                self.previews.put(key, pack_cmesh(r.mesh.vertices, r.mesh.faces, r.attrs, kind="shell",
+                                                  id=did or key, req_id=cmd.req_id))
+            self.hub.send(T.DesignReadyMsg(req_id=cmd.req_id, quality=cmd.quality, design_id=did,
+                                           mesh_url=f"/api/previews/{key}.cmesh", glb_url=glb, stl_url=stl,
+                                           validation=r.validation, metrics=r.metrics))
+            if not r.validation.pass_:
+                failed = [c.name for c in r.validation.checks if not c.pass_]
+                self.hub.send(T.ErrorMsg(code="E_VALIDATION", message=f"checks failed: {failed}",
+                                         recoverable=True, hint="Increase thickness or reduce vents"))
+        except KeyError:
+            self.hub.send(T.ErrorMsg(code="E_BAD_REQUEST", message=f"unknown scan {cmd.scan_id}", recoverable=True))
+        except ValueError as err:
+            code = "E_EMPTY_FIELD" if "E_EMPTY_FIELD" in str(err) else "E_BAD_REQUEST"
+            self.hub.send(T.ErrorMsg(code=code, message=str(err), recoverable=True))
+
+    # ------------------------------------------------------------ hooks for later slices
+
+    def on_outputs(self, design_id: str) -> None:
+        self.hub.send(T.ErrorMsg(code="E_BAD_REQUEST", message="outputs not available yet", recoverable=True))
+
+    def on_sticker_place(self, cmd: T.StickerPlaceCmd) -> None:
+        st = T.Sticker(id=cmd.id, design=cmd.design, pos_mm=cmd.pos_mm, normal=cmd.normal,
+                       size_mm=20.0 * cmd.scale, rot_deg=cmd.rot_deg, source=cmd.source)
+        with self.lock:
+            self.stickers = [s for s in self.stickers if s.id != st.id] + [st]
+
+    # ------------------------------------------------------------ websocket
+
+    async def handle(self, sock: WebSocket) -> None:
+        await sock.accept()
+        await self.hub.attach(sock)
+        self.ensure_session()
+        hello = self.hub.stamp(T.HelloMsg(mode=self.mode, recordings=self.recordings()))
+        await sock.send_text(json.dumps(hello))
+        try:
+            while True:
+                msg = await sock.receive()
+                if msg["type"] == "websocket.disconnect":
+                    break
+                raw = msg.get("text")
+                if raw is None:
+                    self.hub.send(T.ErrorMsg(code="E_BAD_REQUEST", message="binary frames are not accepted"))
+                    continue
+                try:
+                    cmd = T.parse_client_message(raw)
+                except ValidationError as e:
+                    self.hub.send(T.ErrorMsg(code="E_BAD_REQUEST", message=str(e.errors()[:1])[:300]))
+                    continue
+                try:
+                    self.dispatch(cmd)
+                except (RuntimeError, ValueError, KeyError) as e:
+                    self.hub.send(T.ErrorMsg(code="E_BAD_REQUEST", message=str(e)[:300], recoverable=True))
+        except WebSocketDisconnect:
+            pass
+        finally:
+            self.hub.detach(sock)
+
+    def dispatch(self, cmd) -> None:
+        if isinstance(cmd, T.SessionModeCmd):
+            self.mode = cmd.mode
+            if cmd.recording:
+                self.resolve_recording(cmd.recording)
+                self.recording = cmd.recording
+            self.hub.send(T.HelloMsg(mode=self.mode, recordings=self.recordings()))
+        elif isinstance(cmd, T.ScanStartCmd):
+            self.start_scan(cmd.label)
+        elif isinstance(cmd, T.RescanStartCmd):
+            self.start_scan("B")
+        elif isinstance(cmd, T.ScanStopCmd):
+            self.stop_scan()
+        elif isinstance(cmd, T.DesignPreviewCmd):
+            self.submit_preview(cmd)
+        elif isinstance(cmd, T.StickerArmCmd):
+            self.armed_sticker = (cmd.sticker_id, cmd.design)
+        elif isinstance(cmd, T.StickerPlaceCmd):
+            self.on_sticker_place(cmd)
+        elif isinstance(cmd, T.OutputsRequestCmd):
+            self.jobs.submit(lambda: self.on_outputs(cmd.design_id))
+        elif isinstance(cmd, T.PingCmd):
+            pass
+
+
+def build_live_router(state: State | None = None) -> APIRouter:
+    from castless.server import routes_designs, routes_scans, routes_sessions
+
+    state = state or State()
+    r = APIRouter()
+
+    @r.websocket("/ws")
+    async def ws(sock: WebSocket):
+        await state.handle(sock)
+
+    r.include_router(routes_sessions.router(state))
+    r.include_router(routes_scans.router(state))
+    r.include_router(routes_designs.router(state))
+    try:
+        from castless.server import routes_compare
+
+        r.include_router(routes_compare.router(state))
+    except ImportError:
+        pass
+    r.state = state  # type: ignore[attr-defined]
+    return r

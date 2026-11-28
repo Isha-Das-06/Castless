@@ -1,0 +1,160 @@
+"""Slice 4: live server over the replay source. Every message validates against the contract."""
+import json
+import time
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from castless.core import types as T
+from castless.core.wire import unpack_cmesh, unpack_point_frame
+
+
+@pytest.fixture(scope="module")
+def server(synth_bare, data_root, tmp_path_factory):
+    from castless.server.app import create_app
+
+    root = tmp_path_factory.mktemp("live")
+    # make the synthetic recording visible as a recording of another session in this root
+    import shutil
+
+    shutil.copytree(synth_bare.parent.parent, root / "rec")
+    app = create_app(stub=False, data_root=root)
+    with TestClient(app) as c:
+        yield c, app.state.castless
+
+
+def recv_until(ws, pred, limit=4000, timeout=120.0):
+    """Collect messages until ``pred(msg)``; returns (texts, binaries)."""
+    texts, bins = [], []
+    t0 = time.time()
+    for _ in range(limit):
+        m = ws.receive()
+        if m.get("text") is not None:
+            d = json.loads(m["text"])
+            T.parse_server_message(d)  # contract check on every message
+            texts.append(d)
+            if pred(d):
+                return texts, bins
+        elif m.get("bytes") is not None:
+            bins.append(m["bytes"])
+        if time.time() - t0 > timeout:
+            break
+    raise AssertionError(f"condition not met; last types: {[t['type'] for t in texts[-10:]]}")
+
+
+def test_full_replay_scan_to_design(server):
+    c, state = server
+    assert "rec/bare" in state.recordings()
+    with c.websocket_connect("/ws") as ws:
+        hello = json.loads(ws.receive_text())
+        assert hello["type"] == "hello" and hello["mode"] == "replay"
+        ws.send_text(json.dumps({"v": 1, "type": "session.mode", "mode": "replay", "recording": "rec/bare"}))
+        recv_until(ws, lambda d: d["type"] == "hello")
+        state.speed = 0  # replay as fast as possible in the test
+        ws.send_text(json.dumps({"v": 1, "type": "scan.start", "label": "A"}))
+        texts, bins = recv_until(ws, lambda d: d["type"] == "design.ready")
+        types = [t["type"] for t in texts]
+        for needed in ("scan.status", "scan.coverage", "pipeline.step", "scan.done", "landmarks"):
+            assert needed in types, needed
+        states = [t["state"] for t in texts if t["type"] == "scan.status"]
+        assert states[0] == "streaming" and "processing" in states and "ready" in states
+        steps = {(t["step"], t["state"]) for t in texts if t["type"] == "pipeline.step"}
+        assert {("fuse", "done"), ("landmarks", "done"), ("shell", "done"), ("validate", "done")} <= steps
+        assert len(bins) >= 2
+        pf = unpack_point_frame(bins[-1])
+        assert pf.xyz_mm.shape[0] > 1000
+        done = next(t for t in texts if t["type"] == "scan.done")
+        assert done["wrist_circ_mm"] == pytest.approx(158.7, abs=6)
+        ready = texts[-1]
+        assert ready["validation"]["pass"] is True
+        mesh = unpack_cmesh(c.get(ready["mesh_url"]).content)
+        assert mesh.V.shape[0] > 10000 and "gap_mm" in mesh.attrs
+        skin = unpack_cmesh(c.get(done["skin_url"] + "?attrs=coverage,pressure").content)
+        assert {"coverage", "pressure"} <= set(skin.attrs)
+        scan_id = done["scan_id"]
+
+        # slider drag: many drafts, latest wins; the last one is always answered
+        for i in range(1, 8):
+            p = T.DesignParams(thickness_mm=2.0 + 0.1 * i)
+            ws.send_text(json.dumps(T.dump(T.DesignPreviewCmd(req_id=100 + i, scan_id=scan_id, params=p))))
+        texts, _ = recv_until(ws, lambda d: d["type"] == "design.ready" and d["req_id"] == 107)
+        answered = [t["req_id"] for t in texts if t["type"] == "design.ready"]
+        assert answered[-1] == 107 and len(answered) < 7
+        assert answered == sorted(answered)
+
+        # release: final quality writes a design folder with downloads
+        ws.send_text(json.dumps(T.dump(T.DesignPreviewCmd(req_id=200, scan_id=scan_id, quality="final",
+                                                          params=T.DesignParams()))))
+        texts, _ = recv_until(ws, lambda d: d["type"] == "design.ready" and d["req_id"] == 200, timeout=300)
+        fin = texts[-1]
+        assert fin["quality"] == "final" and fin["design_id"]
+        did = fin["design_id"]
+        r = c.get(f"/api/designs/{did}")
+        assert r.status_code == 200 and r.json()["validation"]["pass"] is True
+        assert c.get(fin["stl_url"]).status_code == 200
+        assert c.get(fin["glb_url"]).content[:4] == b"glTF"
+        assert c.get(f"/api/designs/{did}/print_estimate").json()["estimated"] is True
+
+    # REST views of the same session
+    sid = state.session.id
+    s = c.get(f"/api/sessions/{sid}").json()
+    assert s["scans"][0]["id"] == scan_id and s["scans"][0]["ready"] and did in s["designs"]
+    summ = c.get(f"/api/scans/{scan_id}").json()
+    assert summ["landmarks"]["source"] == "synthetic"
+    # ws_log.jsonl replays the whole conversation, and every logged message validates
+    log = (state.root / sid / "ws_log.jsonl").read_text().splitlines()
+    entries = [json.loads(line) for line in log]
+    msgs = [e["msg"] for e in entries if "msg" in e]
+    bins = [e["bin"] for e in entries if "bin" in e]
+    for m in msgs:
+        T.parse_server_message(m)
+    assert [m["seq"] for m in msgs] == sorted(m["seq"] for m in msgs)
+    assert bins and (state.root / sid / bins[0]).exists()
+    assert all(e["t"] >= 0 for e in entries)
+
+
+def test_bad_inputs_are_rejected(server):
+    c, _ = server
+    assert c.get("/api/scans/..%2Fx").status_code in (404, 400)
+    assert c.get("/api/scans/nope").status_code == 404
+    assert c.get("/api/designs/nope/shell.stl").status_code == 404
+    assert c.get("/api/designs/nope/secret.txt").status_code == 404
+    assert c.get("/api/previews/nope.cmesh").status_code == 404
+    with c.websocket_connect("/ws") as ws:
+        json.loads(ws.receive_text())
+        ws.send_text("{not json")
+        texts, _ = recv_until(ws, lambda d: d["type"] == "error")
+        ws.send_text(json.dumps({"v": 1, "type": "session.mode", "mode": "replay", "recording": "../../etc"}))
+        texts, _ = recv_until(ws, lambda d: d["type"] == "error")
+        assert texts[-1]["code"] == "E_BAD_REQUEST"
+        ws.send_bytes(b"\x00\x01")
+        recv_until(ws, lambda d: d["type"] == "error")
+
+
+def test_manual_landmarks_endpoint(server):
+    c, state = server
+    scan_id = next(iter(state.scans))
+    lm = c.get(f"/api/scans/{scan_id}").json()["landmarks"]["pts_mm"]
+    body = {k: lm[k] for k in ("wrist", "thumb_cmc", "thumb_tip", "middle_mcp")}
+    r = c.put(f"/api/scans/{scan_id}/landmarks", json=body)
+    assert r.status_code == 200 and r.json()["source"] == "manual"
+    assert c.put(f"/api/scans/{scan_id}/landmarks", json={"wrist": [0, 0, 0]}).status_code == 422
+    assert c.put(f"/api/scans/{scan_id}/landmarks", json={"bogus": [0, 0, 0]}).status_code == 422
+
+
+def test_latest_wins_worker_coalesces():
+    from castless.server.jobs import LatestWinsWorker
+
+    seen = []
+
+    def slow(x):
+        time.sleep(0.05)
+        seen.append(x)
+
+    w = LatestWinsWorker(slow)
+    for i in range(20):
+        w.submit(i)
+    assert w.idle(5)
+    assert seen[-1] == 19 and len(seen) < 20 and seen == sorted(seen)
+    w.stop()

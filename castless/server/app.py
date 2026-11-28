@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -14,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from castless import config
 
 
-def create_app(stub: bool = False) -> FastAPI:
+def create_app(stub: bool = False, data_root: Path | None = None, mode: str = "replay") -> FastAPI:
     app = FastAPI(title="Castless", version="0.1.0")
 
     @app.get("/api/health")
@@ -26,13 +27,11 @@ def create_app(stub: bool = False) -> FastAPI:
 
         app.include_router(build_router())
     else:
-        try:
-            from castless.server.live import build_live_router  # added in slice 4
-        except ModuleNotFoundError as e:
-            if e.name != "castless.server.live":
-                raise
-            from castless.server.stub import build_router as build_live_router
-        app.include_router(build_live_router())
+        from castless.server.live import State, build_live_router
+
+        state = State(data_root, mode=mode)
+        app.state.castless = state
+        app.include_router(build_live_router(state))
 
     if config.FRONTEND_DIST.exists():
         app.mount("/", StaticFiles(directory=config.FRONTEND_DIST, html=True), name="frontend")
@@ -46,8 +45,9 @@ def main() -> None:
     ap.add_argument("--stub", action="store_true")
     ap.add_argument("--host", default=config.HOST)
     ap.add_argument("--port", type=int, default=config.PORT)
+    ap.add_argument("--live", action="store_true", help="capture from Record3D instead of replaying recordings")
     a = ap.parse_args()
-    uvicorn.run(create_app(stub=a.stub), host=a.host, port=a.port)
+    uvicorn.run(create_app(stub=a.stub, mode="live" if a.live else "replay"), host=a.host, port=a.port)
 
 
 if __name__ == "__main__":

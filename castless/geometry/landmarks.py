@@ -97,7 +97,9 @@ def detect_mediapipe(reader: ScanReader, max_frames: int = 30) -> tuple[dict[str
 
 
 def synthetic_truth(folder: Path) -> tuple[dict[str, np.ndarray], str] | None:
-    p = Path(folder) / "synthetic_gt.json"
+    from castless.core.scanio import frames_root
+
+    p = frames_root(folder) / "synthetic_gt.json"
     if not p.exists():
         return None
     gt = json.loads(p.read_text())
