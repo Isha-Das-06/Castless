@@ -36,7 +36,7 @@ def test_depth_backprojects_onto_arm_or_table(synth_bare):
     f = r.frame(30, load_rgb=False)
     v, u = np.nonzero(f.conf == 2)
     z = f.depth_mm[v, u] / 1000.0
-    P_cam = np.stack([(u + 0.5 - K[0, 2]) / K[0, 0] * z, (v + 0.5 - K[1, 2]) / K[1, 1] * z, z], -1)
+    P_cam = np.stack([(u - K[0, 2]) / K[0, 0] * z, (v - K[1, 2]) / K[1, 1] * z, z], -1)
     T = arkit_to_cv(f.T_wc)
     P_w = P_cam @ T[:3, :3].T + T[:3, 3]
     table = np.abs(P_w[:, 1]) < 0.002

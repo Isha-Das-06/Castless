@@ -87,7 +87,7 @@ def render(scene, arm_id, T_c2w_arkit, K, wh, T_wa_mm, stickers=()):
     import open3d as o3d
 
     w, h = wh
-    u, v = np.meshgrid(np.arange(w) + 0.5, np.arange(h) + 0.5)
+    u, v = np.meshgrid(np.arange(w, dtype=float), np.arange(h, dtype=float))  # OpenCV: pixel centres at integers
     d_cv = np.stack([(u - K[0, 2]) / K[0, 0], (v - K[1, 2]) / K[1, 1], np.ones_like(u)], -1).reshape(-1, 3)
     R_cv = T_c2w_arkit[:3, :3] @ np.diag([1.0, -1.0, -1.0])
     dirs = d_cv @ R_cv.T
@@ -138,7 +138,7 @@ def make_scan(sid: str, scan_id: str, sleeve: float = 0.0, noise: float = 0.0, n
                 m = on_arm_c & (np.linalg.norm(P_arm - np.asarray(pos), axis=-1) < radius)
                 rgb[m] = np.asarray(color, np.float32) * shade[m]
         rgb = np.where(hit_c[..., None], rgb, 20.0)
-        wr.add_frame(i / fps, T, np.clip(rgb, 0, 255).astype(np.uint8), depth.astype(np.uint16), conf)
+        wr.add_frame(i / fps, T, np.clip(rgb, 0, 255).astype(np.uint8), np.round(depth).astype(np.uint16), conf)
     # 60 Hz pose stream, linear in position + slerp in rotation
     from scipy.spatial.transform import Rotation, Slerp
 
