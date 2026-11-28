@@ -41,12 +41,15 @@ export function App() {
     };
   }, []);
   const Panel = PANELS[step];
-  const register = STEPS.find((s) => s.id === step)?.register ?? "clinic";
+  const idx = STEPS.findIndex((s) => s.id === step);
   return (
     <div className="app">
       <ModeBar />
       <Viewport />
-      <aside className={`panel ${register === "sticker" ? "sticker" : ""}`} aria-label={`${step} panel`}>
+      <aside className="panel" aria-label={`${step} panel`}>
+        <div className="eyebrow">
+          Step {String(idx + 1).padStart(2, "0")} / {String(STEPS.length).padStart(2, "0")}
+        </div>
         <Panel />
       </aside>
       <PipelineTicker />

@@ -12,21 +12,25 @@ export function ReadyStep() {
       <h2>Rest your forearm on the table</h2>
       <p className="lede">Palm down, fingers relaxed. The phone sweeps over the arm; the table hides the palm side.</p>
       <div className="card">
-        <div>
-          Server: <b>{conn}</b>
-        </div>
-        <div>
-          Source: <b>{transport === "replay" ? "canned demo data" : mode === "live" ? "iPhone (Record3D)" : "recorded scan"}</b>
-        </div>
-        {mode === "replay" && transport === "ws" && (
-          <div className="hint">{recordings.length ? `${recordings.length} recordings available` : "no recordings yet"}</div>
-        )}
+        <div className="label">System</div>
+        <dl className="kv" style={{ marginTop: "0.5em" }}>
+          <dt>Server</dt>
+          <dd>{conn === "open" ? "Connected" : conn}</dd>
+          <dt>Source</dt>
+          <dd>{transport === "replay" ? "Canned demo data" : mode === "live" ? "iPhone (Record3D)" : "Recorded scan"}</dd>
+          {mode === "replay" && transport === "ws" && (
+            <>
+              <dt>Recordings</dt>
+              <dd>{recordings.length || "none yet"}</dd>
+            </>
+          )}
+        </dl>
       </div>
       <button className="action" onClick={() => session.mainAction("ready")} disabled={conn !== "open"}>
         Start scan <Key k="Space" />
       </button>
-      <p className="hint">
-        <Key k="D" /> live / recorded · <Key k="X" /> panic replay · <Key k="1" />–<Key k="9" /> steps
+      <p className="hint shortcuts">
+        <Key k="D" /> live / recorded &nbsp; <Key k="X" /> canned replay &nbsp; <Key k="1" />–<Key k="9" /> steps
       </p>
     </>
   );

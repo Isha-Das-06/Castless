@@ -34,8 +34,10 @@ function Qr({ text, label }: { text: string; label: string }) {
   }, [text]);
   return (
     <figure style={{ margin: 0, textAlign: "center" }}>
-      {src && <img src={src} alt={label} style={{ width: "100%", maxWidth: 240, borderRadius: 12 }} />}
-      <figcaption className="hint">{label}</figcaption>
+      {src && <img src={src} alt={label} style={{ width: "100%", maxWidth: 220, borderRadius: 6, background: "#fff", padding: 6 }} />}
+      <figcaption className="hint" style={{ fontFamily: "var(--mono)", fontSize: "0.75em", marginTop: "0.4em", wordBreak: "break-all" }}>
+        {label}
+      </figcaption>
     </figure>
   );
 }
@@ -62,7 +64,11 @@ export function ArStep() {
       <h2>AR</h2>
       <p className="lede">The splint at true scale on the judge's phone. It places the splint; it does not track the arm.</p>
       <div className="card">
-        <b>Tier {tier}: {TIERS[tier].name}</b> <Key k="Q" />
+        <div className="label" style={{ display: "flex", justifyContent: "space-between" }}>
+          <span>Delivery · tier {tier}</span>
+          <Key k="Q" />
+        </div>
+        <div style={{ marginTop: "0.3em", fontWeight: 500 }}>{TIERS[tier].name}</div>
         <div className="hint">{TIERS[tier].note}</div>
       </div>
       {!final?.design_id ? (

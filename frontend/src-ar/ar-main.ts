@@ -2,7 +2,8 @@
 // <model-viewer> with Scene Viewer (Android) and Quick Look (iOS, USDZ generated on the phone from the
 // GLB). WebXR is left out (plan section 8). ar-scale="fixed" keeps the splint at true size.
 import "@google/model-viewer";
-import "@fontsource/atkinson-hyperlegible-next/400.css";
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
 
 const fromPath = location.pathname.match(/\/ar\/([A-Za-z0-9_-]{1,64})/)?.[1];
 const fromQuery = new URLSearchParams(location.search).get("id");
@@ -10,7 +11,7 @@ const id = fromPath ?? (fromQuery && /^[A-Za-z0-9_-]{1,64}$/.test(fromQuery) ? f
 
 const root = document.getElementById("ar")!;
 document.body.style.cssText =
-  "margin:0;background:#0E1116;color:#F4F1EA;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif";
+  "margin:0;background:#0A0C0F;color:#E6E8EB;font-family:'IBM Plex Sans',system-ui,sans-serif";
 
 if (!id) {
   root.innerHTML = "<p style='padding:24px;font-size:22px'>No splint id in the link.</p>";
@@ -30,7 +31,7 @@ if (!id) {
   btn.textContent = "View on your table";
   btn.style.cssText =
     "position:absolute;bottom:28px;left:50%;transform:translateX(-50%);font:inherit;font-size:22px;" +
-    "padding:14px 26px;border:none;border-radius:14px;background:#A78BFA;color:#14171C;font-weight:700";
+    "padding:14px 26px;border:none;border-radius:6px;background:#2F74E0;color:#FFFFFF;font-weight:500";
   mv.appendChild(btn);
   const note = document.createElement("div");
   note.textContent = "True size. It places the splint; it does not track your arm.";

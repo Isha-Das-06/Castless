@@ -1,6 +1,6 @@
 import { session } from "../app/session";
 import { useStore } from "../state/store";
-import { BigStat, Key, Legend } from "../ui/common";
+import { BigStat, Key, Legend, Stats } from "../ui/common";
 
 const sign = (v: number, d = 0) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`;
 
@@ -20,8 +20,8 @@ function CircProfile({ profile }: { profile: [number, number, number][] }) {
   const path = (i: 1 | 2) => profile.map((p, k) => `${k ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[i]).toFixed(1)}`).join("");
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="circumference along the forearm, before and after">
-      <path d={path(1)} fill="none" stroke="var(--muted)" strokeWidth={3} strokeDasharray="8 6" />
-      <path d={path(2)} fill="none" stroke="var(--vermilion)" strokeWidth={4} />
+      <path d={path(1)} fill="none" stroke="var(--muted)" strokeWidth={2} strokeDasharray="6 5" />
+      <path d={path(2)} fill="none" stroke="var(--vermilion)" strokeWidth={2.5} />
       <text x={40} y={H - 4} fill="var(--muted)" fontSize={20}>
         wrist
       </text>
@@ -57,12 +57,17 @@ export function RescanStep() {
   return (
     <>
       <h2>Rescan</h2>
-      <BigStat value={sign(c.delta_ml)} unit="mL" label="forearm volume (20–120 mm)" color="var(--vermilion)" />
-      <div style={{ display: "flex", gap: "1.2em" }}>
-        <BigStat size="mid" value={sign(c.median_radial_mm, 1)} unit="mm" label="median radial" />
-        <BigStat size="mid" value={`${Math.round(c.interference_pct ?? 0)}`} unit="%" label="old splint too tight" />
+      <Stats>
+        <BigStat value={sign(c.delta_ml)} unit="mL" label="Forearm volume change (20–120 mm)" color="var(--vermilion)" />
+      </Stats>
+      <Stats>
+        <BigStat size="mid" value={sign(c.median_radial_mm, 1)} unit="mm" label="Median radial" />
+        <BigStat size="mid" value={`${Math.round(c.interference_pct ?? 0)}`} unit="%" label="Old splint too tight" />
+      </Stats>
+      <div className="card">
+        <div className="label">Circumference, wrist to elbow</div>
+        <CircProfile profile={(c.circ_profile ?? []) as [number, number, number][]} />
       </div>
-      <CircProfile profile={(c.circ_profile ?? []) as [number, number, number][]} />
       {view === "old" ? <Legend kind="clearance" /> : <Legend kind="dist" />}
       {c.align_warning && <div className="hint">Alignment uncertain: landmark-only fit.</div>}
       <button className="action secondary" onClick={() => session.mainAction("rescan")}>

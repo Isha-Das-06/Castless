@@ -23,10 +23,12 @@ export function Legend({ kind }: { kind: HeatKind }) {
   const grad = sc.stops.map((s) => `${s.color} ${(((s.v - min) / (max - min)) * 100).toFixed(1)}%`).join(", ");
   return (
     <div className="legend card" aria-label={`${sc.label} legend`}>
-      <div>
-        {sc.label}
-        {sc.unit ? ` (${sc.unit})` : ""}
-        {sc.contours ? <span className="hint"> · lines every 1 mm</span> : null}
+      <div style={{ display: "flex", justifyContent: "space-between", gap: "1em" }}>
+        <span>
+          {sc.label}
+          {sc.unit ? <span className="hint"> ({sc.unit})</span> : null}
+        </span>
+        {sc.contours ? <span className="hint">1 mm contours</span> : null}
       </div>
       <div className="ramp" style={{ background: `linear-gradient(90deg, ${grad})` }} />
       <div className="ticks">
@@ -40,10 +42,10 @@ export function Legend({ kind }: { kind: HeatKind }) {
 
 export function Bar({ label, pct }: { label: string; pct: number }) {
   return (
-    <div>
+    <div className="region">
       <div style={{ display: "flex", justifyContent: "space-between" }}>
         <span>{label}</span>
-        <span className="hint">{Math.round(pct)}%</span>
+        <span className="pct">{Math.round(pct)}%</span>
       </div>
       <div className={`bar ${pct < 70 ? "low" : ""}`}>
         <i style={{ width: `${Math.min(pct, 100)}%` }} />
@@ -52,26 +54,26 @@ export function Bar({ label, pct }: { label: string; pct: number }) {
   );
 }
 
-export function Ring({ pct, size = 180 }: { pct: number; size?: number }) {
-  const r = size / 2 - 12;
+export function Ring({ pct, size = 140 }: { pct: number; size?: number }) {
+  const r = size / 2 - 8;
   const c = 2 * Math.PI * r;
   const good = pct >= 85;
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`coverage ${Math.round(pct)} percent`}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--border)" strokeWidth={14} />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--border)" strokeWidth={6} />
       <circle
         cx={size / 2}
         cy={size / 2}
         r={r}
         fill="none"
         stroke={good ? "var(--green)" : "var(--vermilion)"}
-        strokeWidth={14}
+        strokeWidth={6}
         strokeLinecap="round"
         strokeDasharray={`${(c * Math.min(pct, 100)) / 100} ${c}`}
         transform={`rotate(-90 ${size / 2} ${size / 2})`}
         style={{ transition: "stroke-dasharray 0.4s" }}
       />
-      <text x="50%" y="54%" textAnchor="middle" fontSize={size / 4.2} fontWeight={700} fill="var(--text)">
+      <text x="50%" y="50%" dy="0.35em" textAnchor="middle" fontSize={size / 4.6} fontWeight={500} fill="var(--text)" style={{ fontFamily: "var(--mono)" }}>
         {Math.round(pct)}%
       </text>
     </svg>
@@ -81,7 +83,7 @@ export function Ring({ pct, size = 180 }: { pct: number; size?: number }) {
 export function Section({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <div className="card">
-      {title && <div className="hint" style={{ marginBottom: "0.3em" }}>{title}</div>}
+      {title && <div className="label" style={{ marginBottom: "0.4em" }}>{title}</div>}
       {children}
     </div>
   );
@@ -89,4 +91,9 @@ export function Section({ title, children }: { title?: string; children: ReactNo
 
 export function Key({ k }: { k: string }) {
   return <span className="kbd">{k}</span>;
+}
+
+/** A row of readouts sharing one bordered strip. */
+export function Stats({ children }: { children: ReactNode }) {
+  return <div className="stats">{children}</div>;
 }

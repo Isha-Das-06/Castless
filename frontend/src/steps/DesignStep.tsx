@@ -37,16 +37,17 @@ export function DesignStep() {
   return (
     <>
       <h2>Make it yours</h2>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.3em" }} role="group" aria-label="vent pattern">
+      <div className="label" style={{ marginBottom: "-0.5em" }}>Vent pattern</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35em" }} role="group" aria-label="vent pattern">
         {PATTERNS.map((p) => (
           <button key={p} className={`tab ${params.vents?.pattern === p ? "on" : ""}`} onClick={() => setPattern(p)}>
             {PATTERN_LABEL[p]}
           </button>
         ))}
       </div>
-      <SliderPanel defs={[SLIDERS[2]]} />
+      <SliderPanel defs={[SLIDERS[2]]} title="Ventilation" />
       <label className="card" style={{ display: "grid", gap: "0.3em" }}>
-        <span>Name on the splint</span>
+        <span className="label">Name on the splint</span>
         <input
           value={name}
           maxLength={24}
@@ -61,23 +62,24 @@ export function DesignStep() {
               500,
             );
           }}
-          style={{ font: "inherit", padding: "0.2em 0.4em", background: "var(--bg)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 10 }}
+          className="field"
         />
       </label>
       <div className="card">
-        <div className="hint" style={{ marginBottom: "0.3em" }}>
-          {placing ? `Tap the splint to place the ${placing}` : "Pick a sticker, then tap the splint (or stamp it on the arm)"}
+        <div className="label">Stickers</div>
+        <div className="hint" style={{ margin: "0.3em 0 0.5em" }}>
+          {placing ? `Click the splint to place the ${placing}.` : "Pick a sticker, then click the splint (or stamp it on the arm)."}
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.3em" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: "0.35em" }}>
           {STICKERS.map((d) => (
             <button
               key={d}
               className={`tab ${placing === d ? "on" : ""}`}
-              style={{ padding: "0.2em", display: "grid", placeItems: "center" }}
+              style={{ padding: "0.3em", display: "grid", placeItems: "center" }}
               onClick={() => useStore.setState({ placing: placing === d ? null : d })}
               aria-label={`${d} sticker`}
             >
-              <StickerIcon design={d as StickerDesign} size={72} />
+              <StickerIcon design={d as StickerDesign} size={34} />
             </button>
           ))}
         </div>
@@ -107,7 +109,9 @@ export function DesignStep() {
         {detected?.strokes_url && <div className="hint">Marker drawing found: pick “My drawing”.</div>}
       </div>
       <div className="card" style={{ display: "flex", gap: "0.4em", alignItems: "center", flexWrap: "wrap" }}>
-        <span>Comfort</span> <Key k="P" />
+        <span className="label" style={{ marginRight: "auto" }}>
+          Pressure map <Key k="P" />
+        </span>
         <button className={`tab ${comfort && !after ? "on" : ""}`} onClick={() => useStore.setState({ comfort: true, comfortAfter: false })}>
           before
         </button>

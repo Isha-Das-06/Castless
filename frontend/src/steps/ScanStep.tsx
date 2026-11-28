@@ -15,17 +15,22 @@ export function ScanStep() {
   return (
     <>
       <h2>Scan</h2>
-      <div style={{ display: "flex", alignItems: "center", gap: "0.8em" }}>
-        <Ring pct={cov?.pct ?? 0} size={190} />
-        <div>
-          <div className="hint">{scan ? `${scan.frames} frames · ${scan.fps.toFixed(0)} fps` : "not started"}</div>
-          <div className="hint">tracking {scan?.tracking ?? "–"}</div>
-        </div>
+      <div className="card" style={{ display: "flex", alignItems: "center", gap: "1.1em" }}>
+        <Ring pct={cov?.pct ?? 0} />
+        <dl className="kv" style={{ flex: 1 }}>
+          <dt>Frames</dt>
+          <dd>{scan ? scan.frames : "–"}</dd>
+          <dt>Rate</dt>
+          <dd>{scan ? `${scan.fps.toFixed(0)} fps` : "–"}</dd>
+          <dt>Tracking</dt>
+          <dd>{scan?.tracking ?? "–"}</dd>
+        </dl>
       </div>
       <div className="prompt" aria-live="polite">
         {prompt}
       </div>
-      <div className="card" style={{ display: "grid", gap: "0.5em" }}>
+      <div className="card" style={{ display: "grid", gap: "0.6em" }}>
+        <div className="label">Coverage by region</div>
         <Bar label="Thumb" pct={cov?.regions.thumb ?? 0} />
         <Bar label="Wrist" pct={cov?.regions.wrist ?? 0} />
         <Bar label="Forearm" pct={cov?.regions.forearm ?? 0} />

@@ -42,10 +42,11 @@ export const SLIDERS: SliderDef[] = [
   },
 ];
 
-export function SliderPanel({ defs = SLIDERS }: { defs?: SliderDef[] }) {
+export function SliderPanel({ defs = SLIDERS, title = "Parameters" }: { defs?: SliderDef[]; title?: string }) {
   const params = useStore((s) => s.params);
   return (
-    <div className="card" style={{ display: "grid", gap: "0.6em" }}>
+    <div className="card" style={{ display: "grid", gap: "0.7em" }}>
+      <div className="label">{title}</div>
       {defs.map((d) => {
         const v = d.get(params);
         return (
@@ -60,6 +61,7 @@ export function SliderPanel({ defs = SLIDERS }: { defs?: SliderDef[] }) {
               max={d.max}
               step={d.step}
               value={v}
+              style={{ ["--pct" as string]: `${((v - d.min) / (d.max - d.min)) * 100}%` }}
               onChange={(e) => session.sliderInput(d.set(Number(e.target.value), useStore.getState().params))}
               onPointerUp={() => session.sliderRelease()}
               onKeyUp={(e) => {

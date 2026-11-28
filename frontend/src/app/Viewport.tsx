@@ -164,6 +164,9 @@ export function Viewport() {
 
   return (
     <div className="viewport" ref={host} aria-label="3D view" style={{ cursor: step === "design" && useStore.getState().placing ? "crosshair" : undefined }}>
+      <div className="hud" aria-hidden>
+        <span>ArmFrame · mm</span>
+      </div>
       {step === "fit" && probe && probe.value != null && (
         <div className="probe">
           gap <b>{probe.value.toFixed(1)} mm</b>

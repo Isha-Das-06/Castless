@@ -1,7 +1,7 @@
 // Design tokens shared by CSS (theme.css mirrors these) and canvas/SVG code.
 export const TOKENS = {
-  dark: { bg: "#0E1116", panel: "#171B22", border: "#2A313C", text: "#F4F1EA", muted: "#A3ABB6" },
-  light: { bg: "#F4F1EA", panel: "#FFFFFF", border: "#D8D2C4", text: "#14171C", muted: "#5B6470" },
+  dark: { bg: "#0A0C0F", panel: "#13161B", border: "#252A32", text: "#E6E8EB", muted: "#8A929D" },
+  light: { bg: "#E9ECF0", panel: "#FFFFFF", border: "#DDE1E6", text: "#14171C", muted: "#5B6470" },
   splint: "#EDE8DF",
   arm: "#9AA0A8",
   okabe: {
@@ -10,8 +10,9 @@ export const TOKENS = {
     orange: "#E69F00",
     sky: "#56B4E9",
     blue: "#0072B2",
-    violet: "#A78BFA",
+    violet: "#2F74E0", // UI accent (name kept for older call sites)
   },
-  font: '"Atkinson Hyperlegible Next", system-ui, sans-serif',
-  fontSticker: '"Fredoka", "Atkinson Hyperlegible Next", system-ui, sans-serif',
+  font: '"IBM Plex Sans", system-ui, sans-serif',
+  mono: '"IBM Plex Mono", ui-monospace, monospace',
+  fontSticker: '"IBM Plex Sans", system-ui, sans-serif',
 } as const;

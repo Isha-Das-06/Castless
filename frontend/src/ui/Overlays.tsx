@@ -31,7 +31,7 @@ export function Progress() {
     <div className="progress card">
       <div className="hint">{p.label}</div>
       <div className="bar">
-        <i style={{ width: `${p.pct}%`, background: "var(--violet)" }} />
+        <i style={{ width: `${p.pct}%` }} />
       </div>
     </div>
   );

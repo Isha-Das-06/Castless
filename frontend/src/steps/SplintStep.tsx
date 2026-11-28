@@ -1,5 +1,5 @@
 import { useStore } from "../state/store";
-import { BigStat } from "../ui/common";
+import { BigStat, Stats } from "../ui/common";
 import { SliderPanel } from "../ui/SliderPanel";
 
 const CHECK_LABELS: Record<string, string> = {
@@ -19,15 +19,15 @@ export function SplintStep() {
       <p className="lede">Dorsal 200° shell, 1 mm off the skin, trimmed at the knuckles with a thumb cut-out.</p>
       <SliderPanel />
       <div className="card">
-        <div className="hint" style={{ marginBottom: "0.3em" }}>
-          Print check {design ? (design.quality === "final" ? "(final)" : "(preview)") : ""}
-        </div>
+        <div className="label">Print check {design ? (design.quality === "final" ? "· final" : "· preview") : ""}</div>
         {v ? (
           <ul className="checks">
             {v.checks?.map((c) => (
               <li key={c.name} className={c.pass ? "" : "fail"}>
-                {CHECK_LABELS[c.name] ?? c.name}
-                {c.name === "min_wall_mm" && c.value != null ? ` ${c.value.toFixed(1)} mm` : ""}
+                <span>
+                  {CHECK_LABELS[c.name] ?? c.name}
+                  {c.name === "min_wall_mm" && c.value != null ? <span className="hint"> {c.value.toFixed(1)} mm</span> : null}
+                </span>
               </li>
             ))}
           </ul>
@@ -36,10 +36,10 @@ export function SplintStep() {
         )}
       </div>
       {design && (
-        <div style={{ display: "flex", gap: "1.2em" }}>
-          <BigStat size="mid" value={design.metrics.grams.toFixed(0)} unit="g" label="PLA" />
-          <BigStat size="mid" value={design.metrics.volume_cm3.toFixed(0)} unit="cm³" label="volume" />
-        </div>
+        <Stats>
+          <BigStat size="mid" value={design.metrics.grams.toFixed(0)} unit="g" label="PLA mass" />
+          <BigStat size="mid" value={design.metrics.volume_cm3.toFixed(0)} unit="cm³" label="Volume" />
+        </Stats>
       )}
     </>
   );

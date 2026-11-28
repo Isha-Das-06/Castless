@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 import { session } from "../app/session";
 import { useStore } from "../state/store";
-import { BigStat, Key } from "../ui/common";
+import { BigStat, Key, Stats } from "../ui/common";
 
 export function OutputsStep() {
   const final = useStore((s) => s.finalDesign);
@@ -39,17 +39,17 @@ export function OutputsStep() {
         <div className="hint">{progress ? `${progress.label}…` : "Preparing the pattern…"}</div>
       ) : (
         <>
-          <div style={{ display: "flex", gap: "1.2em", flexWrap: "wrap" }}>
-            <BigStat size="mid" value={Math.round(out.slicer.print_min)} unit="min" label="print time (estimate)" />
+          <Stats>
+            <BigStat size="mid" value={Math.round(out.slicer.print_min)} unit="min" label="Print time (est.)" />
             <BigStat size="mid" value={out.slicer.grams.toFixed(0)} unit="g" label="PLA" />
-          </div>
-          <div className="card" style={{ background: "#F4F1EA", textAlign: "center" }}>
+            <BigStat size="mid" value={out.distortion_p95_pct.toFixed(1)} unit="%" label="Pattern distortion p95" />
+          </Stats>
+          <div className="paper">
             <img src={url(out.pattern_svg_url)} alt="flat pattern" style={{ maxHeight: "34vh", maxWidth: "100%" }} />
           </div>
-          <div className="hint">
-            Pattern area distortion p95 {out.distortion_p95_pct.toFixed(1)} % · printed 1:1 with a 50 mm check square
-          </div>
-          <div style={{ display: "flex", gap: "0.4em", flexWrap: "wrap" }}>
+          <div className="hint">Flat pattern prints 1:1 with a 50 mm check square.</div>
+          <div className="label" style={{ marginBottom: "-0.5em" }}>Download</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.4em" }}>
             <a className="action" href={url(out.pdf_url)} download>
               PDF
             </a>
@@ -65,14 +65,15 @@ export function OutputsStep() {
           </div>
         </>
       )}
-      <div style={{ display: "flex", gap: "0.4em" }}>
+      <div className="label" style={{ marginBottom: "-0.5em" }}>3D view</div>
+      <div style={{ display: "flex", gap: "0.35em", flexWrap: "wrap" }}>
         {(["pattern", "slicer", "unroll"] as const).map((v) => (
           <button key={v} className={`tab ${view === v ? "on" : ""}`} onClick={() => useStore.setState({ outputsView: v })}>
             {v === "pattern" ? "Splint" : v === "slicer" ? "Slicer sweep" : "Unroll"}
           </button>
         ))}
       </div>
-      <p className="hint">
+      <p className="hint shortcuts">
         <Key k="Space" /> regenerate outputs
       </p>
     </>
