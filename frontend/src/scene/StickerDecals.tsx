@@ -14,7 +14,7 @@ import { useStore } from "../state/store";
 import { drawSticker } from "../ui/stickers";
 import { ensureBvh } from "./raycast";
 
-const SNAP_MM = 9; // how far from the click ray a solid part of the splint may be
+const SNAP_MM = 16; // how far from the click ray a solid part of the splint may be (vent cells reach 18 mm, so a click mid-hole still lands)
 
 type StickerLike = { id: string; design: string; pos_mm: number[]; normal: number[]; size_mm?: number; rot_deg?: number };
 
