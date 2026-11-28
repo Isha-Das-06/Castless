@@ -16,7 +16,9 @@ interface SliderDef {
 export const SLIDERS: SliderDef[] = [
   {
     label: "Thickness",
-    min: 1.6,
+    // walls come out ~0.88x the setting where the shell curves: below 2 mm the thinnest wall
+    // drops under the 1.5 mm print floor and the splint fails its own check (1.6 mm gave 1.42 mm)
+    min: 2.0,
     max: 4,
     step: 0.1,
     unit: "mm",
