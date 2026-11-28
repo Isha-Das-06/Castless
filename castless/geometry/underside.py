@@ -42,7 +42,7 @@ def estimate_underside(skin: trimesh.Trimesh, table_y: float, dz: float = 2.0, n
         if loop is not None and not loop[1]:
             pts = loop[0]
             if np.linalg.norm(pts[0] - pts[-1]) >= min_gap_mm:  # a real opening, not a tiny tear
-                arc = completion_arc(pts, table_y, n_arc)
+                arc = completion_arc(pts, table_y, n_arc, forearm=z >= 0)
             if arc is not None and arc[0, 0] > arc[-1, 0]:
                 arc = arc[::-1]  # consistent left-to-right order so strips do not twist
         arcs.append(arc)

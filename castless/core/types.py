@@ -219,7 +219,7 @@ class ScanMeta(_Model):
     id: SafeId
     created_utc: str
     display_time: Optional[str] = None
-    source: Literal["record3d", "replay", "vggt", "synthetic", "r3d"]
+    source: Literal["record3d", "replay", "vggt", "synthetic", "r3d", "stray"]
     depth_wh: tuple[Annotated[int, Field(gt=0)], Annotated[int, Field(gt=0)]] = (256, 192)
     rgb_wh: tuple[Annotated[int, Field(gt=0)], Annotated[int, Field(gt=0)]]
     K_rgb: Annotated[list[Annotated[list[float], Field(min_length=3, max_length=3)]],

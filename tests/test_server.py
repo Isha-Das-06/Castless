@@ -330,7 +330,16 @@ def test_phone_upload_becomes_the_replayed_recording(server, synth_bare, tmp_pat
 
     c, state = server
     page = c.get("/upload")
-    assert page.status_code == 200 and "Send a scan to the laptop" in page.text
+    assert page.status_code == 200 and "Send a scan to the laptop" in page.text and "Stray Scanner" in page.text
+    # the free Stray Scanner .zip goes the same way
+    from castless.capture.sources.stray_import import write_stray
+
+    write_stray(tmp_path / "stray.zip", ScanReader(synth_bare), every=4)
+    sid0 = state.ensure_session().id
+    with open(tmp_path / "stray.zip", "rb") as fh:
+        rz = c.post(f"/api/sessions/{sid0}/scans/import?as_recording=true&label=B",
+                    files={"file": ("stray.zip", fh, "application/zip")})
+    assert rz.status_code == 200, rz.text
     write_r3d(tmp_path / "phone.r3d", ScanReader(synth_bare), every=3)
     sid = state.ensure_session().id
     before = state.recording

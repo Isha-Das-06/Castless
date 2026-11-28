@@ -45,10 +45,18 @@ def _longest_loop(mesh: trimesh.Trimesh, z: float) -> tuple[np.ndarray, bool] | 
     return (best, closed) if best is not None and len(best) >= 6 else None
 
 
-def completion_arc(pts: np.ndarray, table_y: float, n_arc: int = 64) -> np.ndarray | None:
+def completion_arc(pts: np.ndarray, table_y: float, n_arc: int = 64, forearm: bool = True) -> np.ndarray | None:
     """The hidden part of an open section: an ellipse arc from the loop's end back to its start,
-    passing under the arm and clipped at the table. ``n_arc`` points, both loop ends included."""
-    el = fit_ellipse_axis_aligned(pts)
+    passing under the arm and clipped at the table. ``n_arc`` points, both loop ends included.
+
+    ``forearm``: when only the top cap was scanned, a free ellipse fit to the cap is ill-conditioned;
+    use the table contact and typical forearm proportions instead (``armshape``)."""
+    from castless.geometry.armshape import section_ellipse, sides_seen
+
+    if forearm and not sides_seen(pts[:, 1], table_y):
+        el = section_ellipse(pts[:, 0], pts[:, 1], table_y)[:4]
+    else:
+        el = fit_ellipse_axis_aligned(pts)
     if el is None:
         return None
     cx, cy, a, b = el

@@ -159,12 +159,18 @@ def compute_profile(V_arm: np.ndarray, table_y: float, dz: float = 2.0, thumb_z:
     sb = bins[order]
     starts = np.searchsorted(sb, np.arange(len(z)))
     ends = np.searchsorted(sb, np.arange(len(z)), side="right")
+    from castless.geometry.armshape import section_ellipse
+
     for i in range(len(z)):
         if ends[i] - starts[i] < 8:
             continue
         P = V_arm[order[starts[i]:ends[i]]]
         xmin[i], xmax[i] = np.percentile(P[:, 0], [1, 99])
         ytop[i] = np.percentile(P[:, 1], 99)
+        if z[i] >= 0:  # forearm/wrist: if the sides were not scanned, the cap underestimates the width
+            cx_i, _, a_i, _, est = section_ellipse(P[:, 0], P[:, 1], table_y)
+            if est:
+                xmin[i], xmax[i] = cx_i - a_i, cx_i + a_i
     ok = np.isfinite(xmin)
     xmin, xmax, ytop = _fill(z, xmin, ok), _fill(z, xmax, ok), _fill(z, ytop, ok)
     cx = (xmin + xmax) / 2

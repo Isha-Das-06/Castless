@@ -816,7 +816,7 @@ export interface ScanMeta {
   id: string;
   created_utc: string;
   display_time?: string | null;
-  source: "record3d" | "replay" | "vggt" | "synthetic" | "r3d";
+  source: "record3d" | "replay" | "vggt" | "synthetic" | "r3d" | "stray";
   /**
    * @minItems 2
    * @maxItems 2

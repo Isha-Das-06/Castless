@@ -1448,7 +1448,8 @@
             "replay",
             "vggt",
             "synthetic",
-            "r3d"
+            "r3d",
+            "stray"
           ],
           "type": "string"
         },

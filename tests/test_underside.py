@@ -41,6 +41,24 @@ def test_flat_on_the_table_estimates_the_hidden_side():
     assert len(est_F) > 0 and est_flag.min() == 1 and len(est_F) < len(select(p, "bottom")[1])
 
 
+def test_top_only_scan_gets_a_realistic_width():
+    """A real scan that missed the sides: only the top cap of the wrist was seen. The width comes from
+    the cap's curve and the table contact, within typical forearm proportions, not from the cap's span."""
+    from castless.geometry.armshape import section_ellipse, sides_seen
+    from castless.geometry.measure import complete_section
+
+    a, b, table_y = 30.0, 21.0, -20.0  # a 60 x 42 mm section resting on the table (depth/width 0.7)
+    cy = table_y + b
+    t = np.radians(np.linspace(35, 145, 40))  # only the top 110 degrees were scanned
+    pts = np.column_stack([a * np.cos(t), cy + b * np.sin(t)])
+    assert not sides_seen(pts[:, 1], table_y)
+    cx, cy_e, a_e, b_e, estimated = section_ellipse(pts[:, 0], pts[:, 1], table_y)
+    assert estimated and abs(a_e - a) < 2.0 and abs(b_e - b) < 1.0
+    area = complete_section(pts, False, table_y).area
+    assert abs(area - np.pi * a * b) / (np.pi * a * b) < 0.06
+    assert np.ptp(pts[:, 0]) / 2 < a - 4  # what the old width (the cap's span) would have said
+
+
 def test_propped_up_arm_needs_no_estimate():
     skin = _tube(0, 360, closed=True)  # swept all the way round
     p = arm_parts(skin, table_y=-100.0)

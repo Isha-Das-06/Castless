@@ -35,12 +35,15 @@ PAGE = """<!doctype html>
   <h1>Send a scan to the laptop</h1>
   <p>No cable needed: this goes over Wi-Fi.</p>
   <ol>
-    <li>In Record3D, record the arm (palm down, sweep elbow to knuckles).</li>
-    <li>Open the recording, tap <b>Share / Export</b>, choose <b>.r3d</b>, then <b>Save to Files</b>.</li>
-    <li>Pick that file below and tap Send.</li>
+    <li>Record the arm (palm down, sweep elbow to knuckles, then both sides) in <b>Stray Scanner</b> (free)
+      or Record3D.</li>
+    <li><b>Stray Scanner:</b> open the <b>Files</b> app, go to <b>On My iPhone &gt; Stray Scanner</b>, long-press
+      the recording's folder and tap <b>Compress</b>. That makes a .zip.<br>
+      <b>Record3D:</b> export the recording as <b>.r3d</b> and save it to Files.</li>
+    <li>Pick the .zip or .r3d below and tap Send.</li>
   </ol>
   <div class="card">
-    <input id="file" type="file" accept=".r3d">
+    <input id="file" type="file" accept=".zip,.r3d,application/zip">
     <label class="choice"><input type="radio" name="label" value="A" checked> First scan (the arm today)</label>
     <label class="choice"><input type="radio" name="label" value="B"> Rescan (the same arm later / swollen)</label>
     <button id="send" disabled>Send to laptop</button>
@@ -55,12 +58,13 @@ const say = (t, cls) => { msg.textContent = t; msg.className = cls || ""; };
 file.onchange = () => {
   const f = file.files[0];
   send.disabled = !f;
-  if (f && !f.name.toLowerCase().endsWith(".r3d")) { say("That is not a .r3d file. Export as .r3d in Record3D.", "err"); send.disabled = true; }
+  const n = f ? f.name.toLowerCase() : "";
+  if (f && !n.endsWith(".r3d") && !n.endsWith(".zip")) { say("Pick the Stray Scanner .zip or a Record3D .r3d.", "err"); send.disabled = true; }
   else say(f ? f.name + " (" + (f.size / 1e6).toFixed(0) + " MB)" : "");
 };
 send.onclick = async () => {
   const f = file.files[0];
-  if (!f) { say("Pick a .r3d file first.", "err"); return; }
+  if (!f) { say("Pick the .zip or .r3d first.", "err"); return; }
   send.disabled = true;
   let sid;
   try { sid = (await (await fetch("/api/sessions/current")).json()).id; }

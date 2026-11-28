@@ -24,8 +24,8 @@ function PhoneImport() {
             <Qr text={`http://${ip}:${net.port}/upload`} label={`${ip}:${net.port}/upload`} size={150} />
           </div>
           <p className="hint" style={{ margin: 0 }}>
-            Point the iPhone camera at the code, then send the Record3D export (.r3d). It plays here when you press
-            Start scan. Phone and laptop must be on the same Wi-Fi (a phone hotspot works).
+            Point the iPhone camera at the code, then send the Stray Scanner .zip (or a Record3D .r3d). It plays
+            here when you press Start scan. Phone and laptop must be on the same Wi-Fi (a phone hotspot works).
           </p>
         </div>
       ) : (

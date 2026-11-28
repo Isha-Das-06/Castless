@@ -127,12 +127,13 @@ def router(state) -> APIRouter:
             raise HTTPException(409, "not the active session")
         if label not in ("A", "B"):
             raise HTTPException(422, "label must be A or B")
-        if not (file.filename or "").lower().endswith(".r3d"):
-            raise HTTPException(415, "send a Record3D .r3d export")
+        fname = (file.filename or "").lower()
+        if not fname.endswith((".r3d", ".zip")):
+            raise HTTPException(415, "send a Record3D .r3d or a Stray Scanner .zip export")
         scan_id = new_id("scan")
         folder = scan_dir(sid, scan_id, state.root)
         with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td) / "upload.r3d"
+            tmp = Path(td) / ("upload.zip" if fname.endswith(".zip") else "upload.r3d")
             size = 0
             with open(tmp, "wb") as fh:
                 while chunk := await file.read(1 << 20):
@@ -144,7 +145,12 @@ def router(state) -> APIRouter:
 
             def guarded():
                 with state.heavy:
-                    import_r3d(tmp, folder, scan_id, label)
+                    if fname.endswith(".zip"):
+                        from castless.capture.sources.stray_import import import_stray
+
+                        import_stray(tmp, folder, scan_id, label)
+                    else:
+                        import_r3d(tmp, folder, scan_id, label)
 
             try:
                 await run_in_threadpool(guarded)

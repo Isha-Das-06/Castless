@@ -214,7 +214,7 @@ class State:
                 m = json.loads(meta.read_text())
             except (OSError, ValueError):
                 continue
-            if m.get("source") != "r3d" or m.get("label", "A") not in (None, "A"):
+            if m.get("source") not in ("r3d", "stray") or m.get("label", "A") not in (None, "A"):
                 continue
             if not (meta.parent / "frames/index.npz").exists():
                 continue
