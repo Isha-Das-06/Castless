@@ -3,6 +3,16 @@
 Scan a forearm with an iPhone Pro (Record3D), get a printable splint, a 1:1 flat pattern and a phone-AR
 preview; rescan later to measure swelling and refit. Plan: `.claude/plan/castless.md`.
 
+## Demo, pitch and video (HerHacks 2026)
+
+| What | Link |
+|---|---|
+| 🎥 Demo video (explainer, 720p, captions) | [landing/castless_explainer.mp4](landing/castless_explainer.mp4) |
+| 📊 Pitch deck (slides) | https://claude.ai/artifact/KvrP7vDiX2r52hvnVNAkEs |
+| 🗣️ Pitch speech (plain words) | [demo/deck/Castless-pitch-simple.pdf](demo/deck/Castless-pitch-simple.pdf) |
+| 🗣️ Pitch speech (full, with judge Q&A) | [demo/deck/Castless-pitch-speech.pdf](demo/deck/Castless-pitch-speech.pdf) |
+| 📸 Screenshots of every step | [demo/deck/shots/](demo/deck/shots/) |
+
 ## Run
 
 ```powershell
