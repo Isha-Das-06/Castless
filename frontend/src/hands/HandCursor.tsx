@@ -4,7 +4,8 @@ import { engineRef } from "../app/Viewport";
 import { useStore } from "../state/store";
 import { GestureEngine } from "./gestures";
 import { HandTracker } from "./HandTracker";
-import { mouseActive, PointerBus } from "./pointerBus";
+import { StickerIcon, type StickerDesign } from "../ui/stickers";
+import { mouseActive, PointerBus, clickCanvasAt } from "./pointerBus";
 
 /**
  * H: hand tracking on/off (Design step only). C: webcam mini-window. The cursor is violet (interactive),
@@ -13,7 +14,7 @@ import { mouseActive, PointerBus } from "./pointerBus";
 export function HandCursor() {
   const on = useStore((s) => s.handTracking && s.step === "design");
   const webcam = useStore((s) => s.webcam);
-  const [cur, setCur] = useState<{ x: number; y: number; dwell: number; pinch: boolean; seen: boolean } | null>(null);
+  const [cur, setCur] = useState<{ x: number; y: number; dwell: number; pinch: boolean; seen: boolean; drag: string | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const videoHost = useRef<HTMLDivElement>(null);
@@ -24,7 +25,8 @@ export function HandCursor() {
     const tr = new HandTracker();
     tracker.current = tr;
     const gest = new GestureEngine();
-    const bus = new PointerBus((dx) => {
+    const bus = new PointerBus(
+      (dx) => {
       const c = engineRef?.rig.controls;
       if (c) {
         // orbit around the target by the hand's horizontal motion
@@ -32,15 +34,19 @@ export function HandCursor() {
         off.applyAxisAngle(c.object.up, -dx * Math.PI * 1.5);
         c.object.position.copy(c.target).add(off);
       }
-    });
+      },
+      clickCanvasAt, // drop / pinch on the 3D view = a click there (places the picked sticker)
+      (what) => useStore.setState({ placing: what }), // grabbed a sticker from the tray
+    );
     tr.onHand = (lm, t) => {
+      gest.follow = bus.dragging !== null; // a carried sticker follows the hand
       const g = gest.update(lm, t);
       if (mouseActive()) {
         setCur(null);
         return;
       }
       const out = bus.update(g, t);
-      setCur({ x: out.x, y: out.y, dwell: out.dwell, pinch: g.pinching, seen: g.present });
+      setCur({ x: out.x, y: out.y, dwell: out.dwell, pinch: g.pinching, seen: g.present, drag: out.dragging });
     };
     let alive = true;
     void tr.start().then((ok) => {
@@ -83,7 +89,12 @@ export function HandCursor() {
           <span className="code">E_NO_HAND</span>Hand tracking: {err}
         </div>
       )}
-      {cur && cur.seen && (
+      {cur && cur.seen && cur.drag && (
+        <div style={{ position: "fixed", left: cur.x - 36, top: cur.y - 36, pointerEvents: "none", zIndex: 31, filter: "drop-shadow(0 4px 8px #0008)" }}>
+          <StickerIcon design={cur.drag as StickerDesign} size={72} />
+        </div>
+      )}
+      {cur && cur.seen && !cur.drag && (
         <svg
           width={64}
           height={64}

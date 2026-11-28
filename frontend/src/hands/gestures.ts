@@ -68,6 +68,8 @@ export class GestureEngine {
   private palmSince: number | null = null;
   private lastPalmX: number | null = null;
   private cursor = { x: 0.5, y: 0.5 };
+  /** While dragging something (a sticker), the cursor follows the hand during the pinch instead of locking. */
+  follow = false;
 
   update(lm: P3[] | null, t: number): GestureState {
     const none: GestureState = {
@@ -110,7 +112,7 @@ export class GestureEngine {
         this.locked = null;
       }
     }
-    this.cursor = this.locked ?? smooth;
+    this.cursor = this.follow ? smooth : (this.locked ?? smooth);
     const open = !this.pinching && isOpenPalm(lm);
     if (open) this.palmSince ??= t;
     else this.palmSince = null;

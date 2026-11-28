@@ -1,11 +1,46 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 
 import { session } from "../app/session";
 import type { DesignParams } from "../net/protocol";
 import { useStore } from "../state/store";
 import { Key, Legend } from "../ui/common";
 import { SliderPanel, SLIDERS } from "../ui/SliderPanel";
+import { clickCanvasAt } from "../hands/pointerBus";
 import { STICKERS, StickerIcon, type StickerDesign } from "../ui/stickers";
+
+const DRAG_PX = 8;
+
+/** Mouse drag of a sticker from the tray: drop it on the 3D view to place it there. */
+function useStickerDrag() {
+  const [ghost, setGhost] = useState<{ d: StickerDesign; x: number; y: number } | null>(null);
+  const justDragged = useRef(false);
+  const start = (d: StickerDesign, e: RPointerEvent) => {
+    if (e.button !== 0) return;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let dragging = false;
+    const move = (ev: PointerEvent) => {
+      if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) < DRAG_PX) return;
+      if (!dragging) {
+        dragging = true;
+        useStore.setState({ placing: d });
+      }
+      setGhost({ d, x: ev.clientX, y: ev.clientY });
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      if (!dragging) return;
+      setGhost(null);
+      justDragged.current = true;
+      setTimeout(() => (justDragged.current = false), 0);
+      clickCanvasAt(ev.clientX, ev.clientY);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  return { ghost, start, justDragged };
+}
 
 const PATTERNS = ["voronoi", "honeycomb", "stars", "scales", "marker"] as const;
 const PATTERN_LABEL: Record<(typeof PATTERNS)[number], string> = {
@@ -34,6 +69,7 @@ export function DesignStep() {
     session.designChange({ vents: { ...params.vents, on: true, pattern } as DesignParams["vents"] });
 
   const stickers = params.stickers ?? [];
+  const drag = useStickerDrag();
   return (
     <>
       <h2>Make it yours</h2>
@@ -68,16 +104,24 @@ export function DesignStep() {
       <div className="card">
         <div className="label">Stickers</div>
         <div className="hint" style={{ margin: "0.3em 0 0.5em" }}>
-          {placing ? `Click the splint (or pinch on it, hand tracking H) to place the ${placing}.` : "Pick a sticker, then click the splint (or stamp it on the arm)."}
+          {placing
+            ? `Click the splint to place the ${placing}.`
+            : "Drag a sticker onto the splint. With hand tracking (H): pinch a sticker, move your hand, let go on the splint."}
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: "0.35em" }}>
           {STICKERS.map((d) => (
             <button
               key={d}
               className={`tab ${placing === d ? "on" : ""}`}
-              style={{ padding: "0.3em", display: "grid", placeItems: "center" }}
-              onClick={() => useStore.setState({ placing: placing === d ? null : d })}
+              style={{ padding: "0.3em", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}
+              data-grab={d}
+              onPointerDown={(e) => drag.start(d as StickerDesign, e)}
+              onClick={() => {
+                if (drag.justDragged.current) return;
+                useStore.setState({ placing: placing === d ? null : d });
+              }}
               aria-label={`${d} sticker`}
+              title='Drag onto the splint'
             >
               <StickerIcon design={d as StickerDesign} size={34} />
             </button>
@@ -121,6 +165,11 @@ export function DesignStep() {
         {comfort && <button className="tab" onClick={() => useStore.setState({ comfort: false })}>off</button>}
       </div>
       {comfort && <Legend kind="pressure" />}
+      {drag.ghost && (
+        <div style={{ position: "fixed", left: drag.ghost.x - 36, top: drag.ghost.y - 36, pointerEvents: "none", zIndex: 40, filter: "drop-shadow(0 4px 8px #0008)" }}>
+          <StickerIcon design={drag.ghost.d} size={72} />
+        </div>
+      )}
     </>
   );
 }

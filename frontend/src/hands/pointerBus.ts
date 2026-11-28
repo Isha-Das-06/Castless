@@ -56,6 +56,7 @@ export interface BusOutput {
   dwell: number; // 0..1
   target: Target | null;
   clicked: Target | null;
+  dragging: string | null; // the sticker being carried, if any
 }
 
 /** A pinch over the 3D view (no button there): click the canvas at that point, as a mouse would, so
@@ -69,15 +70,28 @@ export class PointerBus {
   private dwell = new DwellTracker();
   private pressed: Target | null = null;
   private pressedFree = false;
+  /** Pinch on a [data-grab] element (a sticker) and keep pinching: it is carried until the release. */
+  dragging: string | null = null;
 
   constructor(
     private onOrbit: (dx: number) => void,
     private onFreeClick: (x: number, y: number) => void = clickCanvasAt,
+    private onGrab: (what: string) => void = () => {},
   ) {}
 
   update(g: GestureState, t: number, w = window.innerWidth, h = window.innerHeight, targets = collectTargets()): BusOutput {
     let x = g.cursor.x * w;
     let y = g.cursor.y * h;
+    if (this.dragging) {
+      // carrying a sticker: no magnet, no dwell; let go to drop it where the cursor is
+      if (g.pinchEnd || !g.present) {
+        this.dragging = null;
+        this.pressed = null;
+        if (g.present && !magnet(x, y, targets)) this.onFreeClick(x, y);
+        return { x, y, dwell: 0, target: null, clicked: null, dragging: null };
+      }
+      return { x, y, dwell: 0, target: null, clicked: null, dragging: this.dragging };
+    }
     const tgt = g.present ? magnet(x, y, targets) : null;
     if (tgt) {
       x = tgt.cx;
@@ -86,6 +100,12 @@ export class PointerBus {
     if (g.palm && g.palmDx) this.onOrbit(g.palmDx);
     let clicked: Target | null = null;
     if (g.pinchStart) {
+      const grab = (tgt?.el as HTMLElement | undefined)?.dataset?.grab;
+      if (grab) {
+        this.dragging = grab;
+        this.onGrab(grab);
+        return { x, y, dwell: 0, target: tgt, clicked: null, dragging: grab };
+      }
       this.pressed = tgt;
       this.pressedFree = !tgt;
     }
@@ -99,6 +119,6 @@ export class PointerBus {
     const d = this.dwell.update(g.present && !g.pinching ? (tgt?.id ?? null) : null, t);
     if (d.fired && tgt && tgt.id === d.fired) clicked = tgt;
     if (clicked) (clicked.el as HTMLElement).click();
-    return { x, y, dwell: d.progress, target: tgt, clicked };
+    return { x, y, dwell: d.progress, target: tgt, clicked, dragging: null };
   }
 }

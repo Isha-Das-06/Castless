@@ -154,3 +154,24 @@ describe("pinch over the 3D view", () => {
     expect(clicks.length).toBe(1);
   });
 });
+
+describe("grab a sticker with a pinch", () => {
+  it("carries it while pinching and drops it on the 3D view at the release point", async () => {
+    const { PointerBus } = await import("../src/hands/pointerBus");
+    const drops: [number, number][] = [];
+    const grabbed: string[] = [];
+    const bus = new PointerBus(() => {}, (x, y) => drops.push([x, y]), (w) => grabbed.push(w));
+    const el = { dataset: { grab: "heart" }, getBoundingClientRect: () => ({ left: 900, right: 960, top: 100, bottom: 160, width: 60, height: 60 }) };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const targets = [{ id: "heart", el: el as any, cx: 930, cy: 130 }];
+    const g = (x: number, y: number, o: object = {}) => ({ present: true, cursor: { x: x / 1000, y: y / 800 }, pinching: false, pinchStart: false, pinchEnd: false, palm: false, palmDx: 0, ...o });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const run = (x: number, y: number, o: object = {}) => bus.update(g(x, y, o) as any, 0, 1000, 800, targets);
+    expect(run(925, 128, { pinching: true, pinchStart: true }).dragging).toBe("heart");
+    expect(grabbed).toEqual(["heart"]);
+    const mid = run(500, 400, { pinching: true }); // carried across, no magnet back to the tray
+    expect([mid.x, mid.y, mid.dragging]).toEqual([500, 400, "heart"]);
+    expect(run(300, 420, { pinchEnd: true }).dragging).toBeNull();
+    expect(drops).toEqual([[300, 420]]);
+  });
+});
