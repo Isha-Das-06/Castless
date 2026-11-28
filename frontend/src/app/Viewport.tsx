@@ -68,6 +68,11 @@ export function Viewport() {
         vis.old = s.rescanView === "old";
         vis.splint = s.rescanView === "new";
       }
+      // once the scan is fused the live points are cleared: show the finished arm in their place
+      if (s.step === "scan" && scan?.skinUrl && scan.state !== "streaming") {
+        vis.points = false;
+        vis.arm = true;
+      }
       const hasMorph = !!s.timeline?.morph_url;
       if (s.step === "timeline" && !hasMorph) vis.arm = true;
       if (s.step === "outputs") {

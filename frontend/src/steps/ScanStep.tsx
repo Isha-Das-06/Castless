@@ -21,7 +21,7 @@ export function ScanStep() {
           <dt>Frames</dt>
           <dd>{scan ? scan.frames : "–"}</dd>
           <dt>Rate</dt>
-          <dd>{scan ? `${scan.fps.toFixed(0)} fps` : "–"}</dd>
+          <dd>{scan && streaming ? `${scan.fps.toFixed(0)} fps` : "–"}</dd>
           <dt>Tracking</dt>
           <dd>{scan?.tracking ?? "–"}</dd>
         </dl>
