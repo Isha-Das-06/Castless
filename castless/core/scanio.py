@@ -165,8 +165,9 @@ def frames_root(folder: Path) -> Path:
     folder = Path(folder)
     link = folder / "link.json"
     if link.exists():
-        target = Path(json.loads(link.read_text())["frames_from"])
-        if (target / "meta.json").exists():
+        target = Path(json.loads(link.read_text())["frames_from"]).resolve()
+        roots = [folder.resolve().parents[2], config.DEMO_DATA_DIR.resolve()]  # <root>/<sid>/scans/<scan>
+        if any(target.is_relative_to(r) for r in roots) and (target / "meta.json").exists():
             return target
     return folder
 

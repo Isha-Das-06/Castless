@@ -103,7 +103,7 @@ class ReliefParams(_Model):
     height_mm: float = Field(2.5, ge=0, le=6)
     radius_mm: float = Field(8.0, ge=2, le=20)
     curvature_pct: float = Field(95.0, ge=50, le=100)
-    extra_pts: list[Vec3] = Field(default_factory=list)
+    extra_pts: list[Vec3] = Field(default_factory=list, max_length=12)
 
 
 class VentParams(_Model):
@@ -458,17 +458,17 @@ class DesignPreviewCmd(_Msg):
 
 class StickerArmCmd(_Msg):
     type: Literal["sticker.arm"] = "sticker.arm"
-    sticker_id: str
-    design: str
+    sticker_id: SafeId
+    design: str = Field(max_length=32)
 
 
 class StickerPlaceCmd(_Msg):
     type: Literal["sticker.place"] = "sticker.place"
-    id: str
-    design: str
+    id: SafeId
+    design: str = Field(max_length=32)
     pos_mm: Vec3
     normal: Vec3
-    scale: float = 1.0
+    scale: float = Field(1.0, ge=0.25, le=3.0)
     rot_deg: float = 0.0
     source: Literal["screen", "phone", "detected"] = "screen"
 

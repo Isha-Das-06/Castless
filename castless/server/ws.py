@@ -22,6 +22,10 @@ from castless.core import types as T
 
 
 class Hub:
+    MAX_CLIENTS = 8
+    SEND_TIMEOUT_S = 2.0
+    QUEUE_MAX = 512
+
     def __init__(self):
         self.clients: set[WebSocket] = set()
         self.loop: asyncio.AbstractEventLoop | None = None
@@ -88,12 +92,26 @@ class Hub:
         except RuntimeError:
             running = None
         if running is loop:
-            q.put_nowait(item)
+            self._put(item)
         else:
             try:
-                loop.call_soon_threadsafe(q.put_nowait, item)
+                loop.call_soon_threadsafe(self._put, item)
             except RuntimeError:  # loop closed
                 pass
+
+    def _put(self, item) -> None:
+        """Bounded: when full, binary point frames are dropped first (they are snapshots)."""
+        q = self.queue
+        if q is None:
+            return
+        if q.full():
+            if item[0] == "bytes":
+                return
+            kept = [x for x in list(q._queue) if x[0] != "bytes"]  # type: ignore[attr-defined]
+            q._queue.clear()  # type: ignore[attr-defined]
+            for x in kept[-(q.maxsize - 1):]:
+                q._queue.append(x)  # type: ignore[attr-defined]
+        q.put_nowait(item)
 
     async def _drain(self) -> None:
         assert self.queue is not None
@@ -101,21 +119,25 @@ class Hub:
             kind, data = await self.queue.get()
             dead = []
             for ws in list(self.clients):
-                try:
+                try:  # a client that stops reading must not stall everyone else
                     if kind == "text":
-                        await ws.send_text(data)
+                        await asyncio.wait_for(ws.send_text(data), self.SEND_TIMEOUT_S)
                     else:
-                        await ws.send_bytes(data)
+                        await asyncio.wait_for(ws.send_bytes(data), self.SEND_TIMEOUT_S)
                 except Exception:
                     dead.append(ws)
             for ws in dead:
                 self.clients.discard(ws)
+                try:
+                    await ws.close(code=1011)
+                except Exception:
+                    pass
 
     async def attach(self, ws: WebSocket) -> None:
         loop = asyncio.get_running_loop()
         if self.loop is not loop or self._sender is None or self._sender.done():
             self.loop = loop
-            self.queue = asyncio.Queue()
+            self.queue = asyncio.Queue(maxsize=self.QUEUE_MAX)
             self._sender = loop.create_task(self._drain())
         self.clients.add(ws)
 

@@ -101,10 +101,19 @@ def router(state) -> APIRouter:
                     if size > MAX_UPLOAD:
                         raise HTTPException(413, "file too large")
                     fh.write(chunk)
+            from starlette.concurrency import run_in_threadpool
+
+            def guarded():
+                with state.heavy:
+                    import_r3d(tmp, folder, scan_id, label)
+
             try:
-                import_r3d(tmp, folder, scan_id, label)
-            except (ValueError, KeyError, zipfile.BadZipFile) as e:
-                raise HTTPException(422, f"could not read the export: {e}")
+                await run_in_threadpool(guarded)
+            except Exception as e:  # noqa: BLE001  (anything malformed: remove the half-written scan)
+                import shutil
+
+                shutil.rmtree(folder, ignore_errors=True)
+                raise HTTPException(422, f"could not read the export: {type(e).__name__}: {e}"[:300])
         from castless.server.live import ScanEntry
 
         entry = ScanEntry(scan_id, folder, label, state="processing")
@@ -189,7 +198,8 @@ def router(state) -> APIRouter:
         ctx = state.context(scan_id)
         did = new_id("d")
         sid = ctx.folder.parent.parent.name
-        res, _ = finalize_design(ctx, body.params, design_dir(sid, did, state.root), did)
+        with state.heavy:  # one heavy REST job at a time
+            res, _ = finalize_design(ctx, body.params, design_dir(sid, did, state.root), did)
         state.last_design[scan_id] = did
         return {"design_id": did, "validation": res.validation.model_dump(mode="json", by_alias=True),
                 "metrics": res.metrics.model_dump(mode="json")}

@@ -160,6 +160,8 @@ class State:
         self.last_design: dict[str, str] = {}  # scan_id -> design_id
         self.last_params: dict[str, T.DesignParams] = {}  # scan_id -> params of its latest design
         self.lock = threading.RLock()
+        self._scan_locks: dict[str, threading.Lock] = {}
+        self.heavy = threading.Semaphore(1)  # REST design/compare/import: one at a time
 
     # ------------------------------------------------------------ session
 
@@ -250,10 +252,16 @@ class State:
 
         with self.lock:
             ctx = self.contexts.get(scan_id)
-        if ctx is None:
-            ctx = process_scan(self.scan_folder(scan_id))
+            if ctx is not None:
+                return ctx
+            lk = self._scan_locks.setdefault(scan_id, threading.Lock())
+        with lk:  # parallel callers wait for one process_scan
             with self.lock:
-                self.contexts[scan_id] = ctx
+                ctx = self.contexts.get(scan_id)
+            if ctx is None:
+                ctx = process_scan(self.scan_folder(scan_id))
+                with self.lock:
+                    self.contexts[scan_id] = ctx
         return ctx
 
     def design_folder(self, did: str) -> Path:
@@ -529,7 +537,9 @@ class State:
             params = cmd.params
             self.last_params[cmd.scan_id] = params
             if self.stickers and not params.stickers:
-                params = params.model_copy(update={"stickers": list(self.stickers)})
+                # validate (model_copy would skip the max_length=12 bound)
+                params = T.DesignParams.model_validate(
+                    {**params.model_dump(), "stickers": [s.model_dump() for s in self.stickers[-self.MAX_STICKERS:]]})
             emit = self._emitter(f"p{cmd.req_id}")
             if cmd.quality == "final":
                 did = new_id("d")
@@ -594,15 +604,28 @@ class State:
                                         pdf_url=f"{base}/pattern.pdf", dxf_url=f"{base}/pattern.dxf",
                                         distortion_p95_pct=round(fp.p95_pct, 2), slicer=est))
 
+    MAX_STICKERS = 12
+
     def on_sticker_place(self, cmd: T.StickerPlaceCmd) -> None:
-        st = T.Sticker(id=cmd.id, design=cmd.design, pos_mm=cmd.pos_mm, normal=cmd.normal,
-                       size_mm=20.0 * cmd.scale, rot_deg=cmd.rot_deg, source=cmd.source)
-        with self.lock:
-            self.stickers = [s for s in self.stickers if s.id != st.id] + [st]
+        st = T.Sticker.model_validate({"id": cmd.id, "design": cmd.design, "pos_mm": cmd.pos_mm,
+                                       "normal": cmd.normal, "size_mm": min(max(20.0 * cmd.scale, 5.0), 60.0),
+                                       "rot_deg": cmd.rot_deg, "source": cmd.source})
+        with self.lock:  # newest 12 only
+            self.stickers = ([s for s in self.stickers if s.id != st.id] + [st])[-self.MAX_STICKERS:]
 
     # ------------------------------------------------------------ websocket
 
     async def handle(self, sock: WebSocket) -> None:
+        from urllib.parse import urlparse
+
+        origin = sock.headers.get("origin")
+        host = sock.headers.get("host", "")
+        if origin and urlparse(origin).netloc != host:
+            await sock.close(code=1008)
+            return
+        if len(self.hub.clients) >= self.hub.MAX_CLIENTS:
+            await sock.close(code=1013)
+            return
         await sock.accept()
         await self.hub.attach(sock)
         self.ensure_session()

@@ -68,7 +68,8 @@ def router(state) -> APIRouter:
             state.scan_folder(body.new)
         except KeyError:
             raise HTTPException(404, "no such scan")
-        msg = run_compare(state, body.ref, body.new)
+        with state.heavy:
+            msg = run_compare(state, body.ref, body.new)
         state.hub.send(msg)
         return T.dump(msg)
 

@@ -70,7 +70,9 @@ def router(state) -> APIRouter:
             pass
         from castless import config
 
-        local = request.client is not None and request.client.host in ("127.0.0.1", "::1", "localhost", "testclient")
+        host_name = (request.headers.get("host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        local = (request.client is not None and request.client.host in ("127.0.0.1", "::1", "localhost", "testclient")
+                 and host_name in ("localhost", "127.0.0.1", "::1", "testserver"))
         return {"ips": ips, "port": config.PORT,
                 "wifi": {"ssid": os.environ.get("CASTLESS_WIFI_SSID", ""),
                          # only the presenter laptop's own browser gets the password (for the join QR)

@@ -1273,6 +1273,7 @@
               }
             ]
           },
+          "maxItems": 12,
           "type": "array"
         }
       },
@@ -1951,9 +1952,11 @@
           "type": "string"
         },
         "sticker_id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "type": "string"
         },
         "design": {
+          "maxLength": 32,
           "type": "string"
         }
       },
@@ -1986,9 +1989,11 @@
           "type": "string"
         },
         "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
           "type": "string"
         },
         "design": {
+          "maxLength": 32,
           "type": "string"
         },
         "pos_mm": {
@@ -2025,6 +2030,8 @@
         },
         "scale": {
           "default": 1.0,
+          "maximum": 3.0,
+          "minimum": 0.25,
           "type": "number"
         },
         "rot_deg": {

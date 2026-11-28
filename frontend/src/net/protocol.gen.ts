@@ -550,7 +550,99 @@ export interface ReliefParams {
   height_mm?: number;
   radius_mm?: number;
   curvature_pct?: number;
-  extra_pts?: [number, number, number][];
+  /**
+   * @maxItems 12
+   */
+  extra_pts?:
+    | []
+    | [[number, number, number]]
+    | [[number, number, number], [number, number, number]]
+    | [[number, number, number], [number, number, number], [number, number, number]]
+    | [[number, number, number], [number, number, number], [number, number, number], [number, number, number]]
+    | [
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number]
+      ]
+    | [
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number]
+      ]
+    | [
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number]
+      ]
+    | [
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number]
+      ]
+    | [
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number]
+      ]
+    | [
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number]
+      ]
+    | [
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number]
+      ]
+    | [
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number],
+        [number, number, number]
+      ];
 }
 /**
  * This interface was referenced by `Protocol`'s JSON-Schema
