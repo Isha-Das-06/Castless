@@ -4,15 +4,35 @@
     {
       "name": "castless",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "castless.server.app"],
+      "runtimeArgs": [
+        "-m",
+        "castless.server.app"
+      ],
       "port": 8000
     },
     {
       "name": "castless-phone",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "castless.server.app", "--host", "0.0.0.0"],
+      "runtimeArgs": [
+        "-m",
+        "castless.server.app",
+        "--host",
+        "0.0.0.0"
+      ],
       "port": 8000,
       "url": "http://localhost:8000"
+    },
+    {
+      "name": "landing",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--directory",
+        "landing"
+      ],
+      "port": 8765
     }
   ]
 }
