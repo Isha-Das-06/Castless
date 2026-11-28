@@ -9,3 +9,4 @@ node_modules/
 frontend/dist/
 *.egg-info/
 .claude/settings.local.json
+*.tsbuildinfo

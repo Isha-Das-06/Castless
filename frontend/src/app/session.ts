@@ -147,7 +147,8 @@ class Session {
         this.sliderRelease();
         break;
       case "rescan":
-        this.send({ type: "rescan.start" });
+        if (!s.compare) this.send({ type: "rescan.start" });
+        else useStore.setState({ rescanView: s.rescanView === "old" ? "new" : "old" });
         break;
       case "outputs":
         if (s.finalDesign?.design_id) this.send({ type: "outputs.request", design_id: s.finalDesign.design_id });

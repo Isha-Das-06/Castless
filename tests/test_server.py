@@ -11,14 +11,14 @@ from castless.core.wire import unpack_cmesh, unpack_point_frame
 
 
 @pytest.fixture(scope="module")
-def server(synth_bare, data_root, tmp_path_factory):
+def server(synth_bare, synth_sleeve, data_root, tmp_path_factory):
     from castless.server.app import create_app
 
     root = tmp_path_factory.mktemp("live")
     # make the synthetic recording visible as a recording of another session in this root
     import shutil
 
-    shutil.copytree(synth_bare.parent.parent, root / "rec")
+    shutil.copytree(synth_bare.parent.parent, root / "rec")  # holds bare (A) and sleeve (B) scans
     app = create_app(stub=False, data_root=root)
     with TestClient(app) as c:
         yield c, app.state.castless
@@ -174,3 +174,29 @@ def test_reconnect_gets_a_state_snapshot(server):
             if want <= set(got):
                 break
         assert want <= set(got)
+
+
+def test_rescan_compares_and_regenerates(server):
+    """Scan A (bare) then rescan (the sleeve recording is picked by its B label): compare + new splint."""
+    c, state = server
+    with c.websocket_connect("/ws") as ws:
+        json.loads(ws.receive_text())
+        ws.send_text(json.dumps({"v": 1, "type": "session.mode", "mode": "replay", "recording": "rec/bare"}))
+        state.speed = 0
+        if state.reference_scan() is None:
+            ws.send_text(json.dumps({"v": 1, "type": "scan.start", "label": "A"}))
+            recv_until(ws, lambda d: d["type"] == "design.ready" and d.get("quality") == "draft")
+        ws.send_text(json.dumps({"v": 1, "type": "rescan.start"}))
+        texts, _ = recv_until(ws, lambda d: d["type"] == "compare.result", timeout=300)
+        comp = texts[-1]
+        assert comp["median_radial_mm"] == pytest.approx(3.0, abs=0.3)
+        assert comp["delta_ml"] == pytest.approx(57.0, rel=0.05)
+        assert comp["interference_pct"] > 60 and not comp["align_warning"]
+        heat = unpack_cmesh(c.get(comp["heat_url"]).content)
+        assert "dist_mm" in heat.attrs and np.median(heat.attrs["dist_mm"]) == pytest.approx(3.0, abs=0.5)
+        fit = unpack_cmesh(c.get(comp["oldsplint_fit_url"]).content)
+        assert (fit.attrs["clearance_mm"] < 0).mean() > 0.3
+        recv_until(ws, lambda d: d["type"] == "design.ready" and d.get("quality") == "draft")
+        assert c.get(f"/api/compare/{comp['cid']}").json()["to"] == comp["to"]
+        link = json.loads((state.scan_folder(comp["to"]) / "link.json").read_text())
+        assert link["frames_from"].replace("\\", "/").endswith("rec/scans/sleeve")

@@ -66,6 +66,8 @@ export interface AppState {
   handTracking: boolean;
   webcam: boolean;
   cameraPreset: number;
+  rescanView: "old" | "new";
+  tapeCm: number | null;
   lastMsgAt: number;
   msgCount: number;
 
@@ -118,6 +120,8 @@ const initial = () => ({
   detected: null,
   progress: null,
   toasts: [],
+  rescanView: "old" as "old" | "new",
+  tapeCm: null as number | null,
   lastMsgAt: 0,
   msgCount: 0,
 });

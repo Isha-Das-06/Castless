@@ -34,7 +34,7 @@ export const SCALES: Record<HeatKind, { stops: ColorStop[]; unit: string; label:
   dist: {
     label: "Change since scan A",
     unit: "mm",
-    contours: true,
+    contours: false, // values sit near a whole number (uniform swelling): lines would speckle
     stops: [
       { v: -3, color: OKABE.blue },
       { v: -1, color: OKABE.sky },

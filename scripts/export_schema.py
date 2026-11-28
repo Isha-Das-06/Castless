@@ -65,7 +65,7 @@ def main() -> None:
     a = ap.parse_args()
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(schema(), indent=2))
+    out.write_bytes((json.dumps(schema(), indent=2) + chr(10)).encode("utf-8"))  # LF on every OS
     print(out)
 
 

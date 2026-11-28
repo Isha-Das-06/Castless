@@ -31,7 +31,7 @@ export class ArmLayer {
   }
 
   /** Colour by an attribute (rescan distance, pressure proxy) or back to plain grey. */
-  showHeat(kind: HeatKind | null, attr?: string): void {
+  showHeat(kind: HeatKind | null, attr?: string, opacity = 1): void {
     const u = this.heat.uniforms;
     if (!kind || !this.cm || !this.mesh || !setValueAttr(this.mesh.geometry, this.cm, attr ?? kind)) {
       u.uHeat.value = 0;
@@ -41,8 +41,9 @@ export class ArmLayer {
     }
     this.heat.setKind(kind);
     u.uHeat.value = 1;
-    this.heat.material.opacity = 1;
-    this.heat.material.depthWrite = true;
+    this.heat.material.opacity = opacity;
+    this.heat.material.transparent = opacity < 1;
+    this.heat.material.depthWrite = opacity >= 1;
   }
 
   setLandmarks(lm: LandmarkPoints | null): void {

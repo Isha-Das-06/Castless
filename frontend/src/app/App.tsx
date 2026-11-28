@@ -2,7 +2,8 @@ import { useEffect, type ReactElement } from "react";
 
 import { useStore } from "../state/store";
 import { FitStep } from "../steps/FitStep";
-import { ArStep, DesignStep, OutputsStep, RescanStep, TimelineStep } from "../steps/placeholders";
+import { ArStep, DesignStep, OutputsStep, TimelineStep } from "../steps/placeholders";
+import { RescanStep } from "../steps/RescanStep";
 import { ReadyStep } from "../steps/ReadyStep";
 import { ScanStep } from "../steps/ScanStep";
 import { SplintStep } from "../steps/SplintStep";

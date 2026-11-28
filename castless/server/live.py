@@ -154,6 +154,7 @@ class State:
         self.armed_sticker: Optional[tuple[str, str]] = None
         self.stickers: list[T.Sticker] = []
         self.last_design: dict[str, str] = {}  # scan_id -> design_id
+        self.last_params: dict[str, T.DesignParams] = {}  # scan_id -> params of its latest design
         self.lock = threading.RLock()
 
     # ------------------------------------------------------------ session
@@ -172,6 +173,7 @@ class State:
             self.scans.clear()
             self.contexts.clear()
             self.last_design.clear()
+            self.last_params.clear()
             self.stickers.clear()
             self.latest_req = -1
             self.hub.set_session(self.session.id, session_dir(self.session.id, self.root))
@@ -193,6 +195,31 @@ class State:
         for meta in sorted(config.DEMO_DATA_DIR.glob("*/frames/index.npz")):
             out.append(f"demo/{meta.parent.parent.name}")
         return out
+
+    def pick_recording(self, label: str) -> Optional[str]:
+        """Backend replay: scan A replays the chosen recording; the rescan prefers a recording labelled B
+        from the same recorded session (so a demo replays bare arm, then sleeve)."""
+        recs = self.recordings()
+        if not recs:
+            return None
+        chosen = self.recording or recs[0]
+        if label == "A":
+            return chosen
+        group = chosen.split("/")[0]
+
+        def label_of(name: str) -> Optional[str]:
+            try:
+                return json.loads((self.resolve_recording(name) / "meta.json").read_text()).get("label")
+            except (ValueError, OSError):
+                return None
+
+        for name in recs:
+            if name != chosen and name.split("/")[0] == group and label_of(name) == "B":
+                return name
+        for name in recs:
+            if name != chosen and label_of(name) == "B":
+                return name
+        return chosen
 
     def resolve_recording(self, name: str) -> Path:
         parts = name.split("/")
@@ -253,7 +280,7 @@ class State:
                 folder.mkdir(parents=True, exist_ok=True)
                 job = CaptureJob(self, entry, Record3DSource(), record=True)
             else:
-                rec = replay_of or self.recording or (self.recordings() or [None])[0]
+                rec = replay_of or self.pick_recording(label)
                 if rec is None:
                     raise ValueError("no recording to replay")
                 create_replay_scan(folder, self.resolve_recording(rec), scan_id, label)
@@ -306,9 +333,26 @@ class State:
         else:
             self.on_rescan(entry)
 
+    def reference_scan(self) -> Optional[str]:
+        if self.session is not None and self.session.reference_scan_id:
+            return self.session.reference_scan_id
+        a = [e.scan_id for e in self.scans.values() if e.label == "A" and e.state == "ready"]
+        return a[-1] if a else None
+
     def on_rescan(self, entry: ScanEntry) -> None:
+        """Scan B: compare with the reference scan, then regenerate the splint on the new arm."""
+        from castless.server.routes_compare import run_compare
+
+        ref = self.reference_scan()
+        params = self.last_params.get(ref, T.DesignParams()) if ref else T.DesignParams()
+        if ref and ref != entry.scan_id:
+            self.hub.send(run_compare(self, ref, entry.scan_id))
+            self.after_compare(ref, entry.scan_id)
         self.submit_preview(T.DesignPreviewCmd(req_id=max(self.latest_req, 0), scan_id=entry.scan_id,
-                                               quality="draft", params=T.DesignParams()))
+                                               quality="draft", params=params))
+
+    def after_compare(self, ref: str, new: str) -> None:
+        """Hook: the timeline (slice 7)."""
 
     def job_error(self, entry: ScanEntry, err: BaseException) -> None:
         msg = str(err)
@@ -340,6 +384,7 @@ class State:
         try:
             ctx = self.context(cmd.scan_id)
             params = cmd.params
+            self.last_params[cmd.scan_id] = params
             if self.stickers and not params.stickers:
                 params = params.model_copy(update={"stickers": list(self.stickers)})
             emit = self._emitter(f"p{cmd.req_id}")

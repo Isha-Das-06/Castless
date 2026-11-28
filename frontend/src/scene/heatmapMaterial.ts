@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { lutData, type HeatKind } from "./colormaps";
+import { lutData, SCALES, type HeatKind } from "./colormaps";
 
 /**
  * MeshStandardMaterial with three extras injected via onBeforeCompile:
@@ -40,7 +40,7 @@ export function createHeatmapMaterial(opts: { color: string; opacity?: number; k
     uLut: { value: lut.tex },
     uRange: { value: new THREE.Vector2(lut.min, lut.max) },
     uHeat: { value: 0 },
-    uContours: { value: 1 },
+    uContours: { value: SCALES[opts.kind ?? "gap"].contours ? 1 : 0 },
     uGrow: { value: 1e6 },
     uGrowOn: { value: 0 },
     uSettle: { value: 1 },
@@ -120,6 +120,7 @@ export function createHeatmapMaterial(opts: { color: string; opacity?: number; k
       uniforms.uLut.value.dispose();
       uniforms.uLut.value = l.tex;
       uniforms.uRange.value.set(l.min, l.max);
+      uniforms.uContours.value = SCALES[kind].contours ? 1 : 0;
     },
   };
 }
