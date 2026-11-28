@@ -205,7 +205,11 @@ def preview_design(ctx: ScanContext, p: DesignParams, quality: str = "draft", em
     with Timer(emit, "validate"):
         mesh, rep = validate(out.mesh, p.thickness_mm, out.islands_removed,
                              wall_samples=1500 if quality == "draft" else 6000)
-    gap = G.sample_d(mesh.vertices).astype(np.float32)
+    # gap_mm = splint-to-skin gap under each vertex: inner vertices sit at d = gap (+ relief),
+    # outer ones one wall further out, so subtract the wall there
+    d = G.sample_d(mesh.vertices)
+    outer = d > p.gap_mm + p.thickness_mm / 2
+    gap = np.where(outer, d - p.thickness_mm, d).astype(np.float32)
     support = L.info.get("support_fn")
     attrs = {"gap_mm": gap,
              "support": (support(mesh.vertices) if support else np.zeros(len(mesh.vertices))).astype(np.float32)}

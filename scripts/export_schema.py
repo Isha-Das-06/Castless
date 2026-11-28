@@ -31,8 +31,32 @@ class Protocol(BaseModel):
     scan_meta: T.ScanMeta
 
 
+def _clean(node, top: bool = False):
+    """Make the 2020-12 schema friendly to json-schema-to-typescript:
+    tuples (prefixItems) become fixed-length ``items`` arrays, and property titles are dropped so
+    each field does not become its own type alias (model titles in $defs are kept)."""
+    if isinstance(node, dict):
+        if "prefixItems" in node:
+            items = node.pop("prefixItems")
+            node["items"] = items
+            node["minItems"] = node["maxItems"] = len(items)
+            node.pop("additionalItems", None)
+        if not top and "title" in node and "properties" not in node and node.get("type") != "object":
+            node.pop("title")
+        for k, v in list(node.items()):
+            if k == "$defs":
+                for dv in v.values():
+                    _clean(dv, top=True)
+            else:
+                _clean(v)
+    elif isinstance(node, list):
+        for v in node:
+            _clean(v)
+    return node
+
+
 def schema() -> dict:
-    return Protocol.model_json_schema(by_alias=True, mode="serialization")
+    return _clean(Protocol.model_json_schema(by_alias=True, mode="serialization"), top=True)
 
 
 def main() -> None:

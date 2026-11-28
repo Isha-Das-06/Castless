@@ -1,0 +1,161 @@
+// Session controller: owns the transport, routes messages into the store, schedules design previews,
+// and implements the three demo tiers: live/backend-replay (D) over the WebSocket and the
+// frontend-only panic replay (X).
+import { decodePointFrame, type PointFrame } from "../net/pointFrame";
+import type { ClientCmd, DesignParams } from "../net/protocol";
+import { ReplayTransport } from "../net/replayTransport";
+import { Emitter, type Transport } from "../net/transport";
+import { WsTransport } from "../net/wsTransport";
+import { activeScan, haveArtifacts, useStore } from "../state/store";
+import { PreviewScheduler } from "./scheduler";
+import { missingArtifacts, type StepId } from "./steps";
+
+export const DEMO_BUNDLE = "/demo/default";
+
+class Session {
+  transport: Transport | null = null;
+  readonly points = new Emitter<PointFrame>();
+  readonly scheduler: PreviewScheduler;
+  private unsubs: (() => void)[] = [];
+  private filling = false;
+
+  constructor() {
+    this.scheduler = new PreviewScheduler(
+      (cmd) => this.send(cmd),
+      () => activeScan(useStore.getState())?.scanId ?? null,
+    );
+  }
+
+  start(t: Transport = new WsTransport()): void {
+    this.use(t);
+  }
+
+  use(t: Transport): void {
+    for (const u of this.unsubs.splice(0)) u();
+    this.transport?.close();
+    this.transport = t;
+    useStore.setState({ transport: t.kind });
+    this.unsubs.push(
+      t.onState((s) => useStore.getState().setConn(s)),
+      t.onMessage((m) => {
+        if (m.type === "error") this.scheduler.onError();
+        useStore.getState().apply(m, (id) => this.scheduler.onReady(id));
+      }),
+      t.onBinary((b) => {
+        try {
+          this.points.emit(decodePointFrame(b));
+        } catch (e) {
+          console.warn(e);
+        }
+      }),
+    );
+    t.connect();
+  }
+
+  resolve(url: string): string {
+    return this.transport ? this.transport.resolveUrl(url) : url;
+  }
+
+  send(cmd: ClientCmd): void {
+    this.transport?.send(cmd);
+  }
+
+  // ---------------------------------------------------------------- sliders
+
+  sliderInput(p: Partial<DesignParams>): void {
+    const s = useStore.getState();
+    s.setParams(p);
+    this.scheduler.input(useStore.getState().params);
+  }
+
+  sliderRelease(p: Partial<DesignParams> = {}): void {
+    const s = useStore.getState();
+    s.setParams(p);
+    this.scheduler.release(useStore.getState().params);
+  }
+
+  // ---------------------------------------------------------------- demo tiers
+
+  /** D: live capture <-> backend replay of a recording. */
+  toggleMode(): void {
+    const s = useStore.getState();
+    const mode = s.mode === "live" ? "replay" : "live";
+    this.send({ type: "session.mode", mode, recording: mode === "replay" ? (s.recordings[0] ?? null) : null });
+  }
+
+  /** X: frontend-only canned data. Works with the backend down. */
+  panic(): void {
+    useStore.getState().reset();
+    this.use(new ReplayTransport(DEMO_BUNDLE, 0));
+  }
+
+  /** Back from panic to the live WebSocket. */
+  reconnect(): void {
+    this.use(new WsTransport());
+  }
+
+  /** Cold entry: anything a step needs that is missing is filled from the demo bundle. */
+  async ensure(step: StepId): Promise<void> {
+    const missing = missingArtifacts(step, haveArtifacts(useStore.getState()));
+    if (!missing.length || this.filling || this.transport?.kind === "replay") return;
+    this.filling = true;
+    try {
+      const fill = new ReplayTransport(DEMO_BUNDLE, 0);
+      await fill.load();
+      const store = useStore.getState();
+      const hadDesign = haveArtifacts(store).design;
+      for (const m of fill.messages()) {
+        if (m.type === "hello" || m.type === "error") continue;
+        if (m.type === "design.ready" && hadDesign && m.quality !== "final") continue;
+        useStore.getState().apply(m);
+      }
+      // demo URLs are relative to the bundle: route them through it
+      this.bundleBase = DEMO_BUNDLE;
+    } catch (e) {
+      console.warn("cold entry: no demo bundle", e);
+    } finally {
+      this.filling = false;
+    }
+  }
+
+  bundleBase: string | null = null;
+
+  /** URL for a mesh/file named in a message, honouring a demo bundle used for cold entry. */
+  url(u: string | null | undefined): string | null {
+    if (!u) return null;
+    if (this.transport?.kind === "replay") return this.transport.resolveUrl(u);
+    if (this.bundleBase && !u.startsWith("/")) return `${this.bundleBase}/${u}`;
+    return u;
+  }
+
+  // ---------------------------------------------------------------- main action (Space)
+
+  mainAction(step: StepId): void {
+    const s = useStore.getState();
+    const a = s.scanA ? s.scans[s.scanA] : null;
+    switch (step) {
+      case "ready":
+        s.setStep("scan");
+        this.send({ type: "scan.start", label: "A" });
+        break;
+      case "scan":
+        if (a && a.state === "streaming") this.send({ type: "scan.stop" });
+        else this.send({ type: "scan.start", label: "A" });
+        break;
+      case "splint":
+      case "design":
+        this.sliderRelease();
+        break;
+      case "rescan":
+        this.send({ type: "rescan.start" });
+        break;
+      case "outputs":
+        if (s.finalDesign?.design_id) this.send({ type: "outputs.request", design_id: s.finalDesign.design_id });
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+export const session = new Session();

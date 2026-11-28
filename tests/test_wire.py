@@ -70,3 +70,20 @@ def test_point_frame_drops_non_finite():
     xyz = np.array([[0, 0, 0], [np.nan, 1, 1], [10, 10, 10]], float)
     pf = unpack_point_frame(pack_point_frame(0, 1, xyz, np.array([1, 2, 3], np.uint8)))
     assert pf.xyz_mm.shape == (2, 3) and list(pf.obs) == [1, 3]
+
+
+def test_golden_wire_fixtures_are_current():
+    """The frontend decoders are tested against these files; they must match the Python encoder."""
+    from scripts.make_wire_fixtures import OUT, build
+
+    for name, data in build().items():
+        assert (OUT / name).read_bytes() == data, f"{name} is stale: run python scripts/make_wire_fixtures.py"
+
+
+def test_ts_schema_is_current():
+    import json as _json
+
+    from scripts.export_schema import ROOT, schema
+
+    on_disk = _json.loads((ROOT / "frontend/src/net/protocol.schema.json").read_text(encoding="utf-8"))
+    assert on_disk == schema(), "run python scripts/export_schema.py && (cd frontend && npm run gen:types)"

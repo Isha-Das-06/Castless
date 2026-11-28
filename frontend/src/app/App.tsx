@@ -1,0 +1,50 @@
+import { useEffect, type ReactElement } from "react";
+
+import { useStore } from "../state/store";
+import { FitStep } from "../steps/FitStep";
+import { ArStep, DesignStep, OutputsStep, RescanStep, TimelineStep } from "../steps/placeholders";
+import { ReadyStep } from "../steps/ReadyStep";
+import { ScanStep } from "../steps/ScanStep";
+import { SplintStep } from "../steps/SplintStep";
+import { ModeBar } from "../ui/ModeBar";
+import { PipelineTicker } from "../ui/PipelineTicker";
+import { installKeyboard } from "./keyboard";
+import { session } from "./session";
+import { STEPS, type StepId } from "./steps";
+import { Viewport } from "./Viewport";
+
+export const PANELS: Record<StepId, () => ReactElement> = {
+  ready: ReadyStep,
+  scan: ScanStep,
+  splint: SplintStep,
+  fit: FitStep,
+  design: DesignStep,
+  rescan: RescanStep,
+  timeline: TimelineStep,
+  ar: ArStep,
+  outputs: OutputsStep,
+};
+
+export function App() {
+  const step = useStore((s) => s.step);
+  useEffect(() => {
+    session.start();
+    const off = installKeyboard();
+    return () => {
+      off();
+      session.transport?.close();
+    };
+  }, []);
+  const Panel = PANELS[step];
+  const register = STEPS.find((s) => s.id === step)?.register ?? "clinic";
+  return (
+    <div className="app">
+      <ModeBar />
+      <Viewport />
+      <aside className={`panel ${register === "sticker" ? "sticker" : ""}`} aria-label={`${step} panel`}>
+        <Panel />
+      </aside>
+      <PipelineTicker />
+    </div>
+  );
+}

@@ -158,3 +158,19 @@ def test_latest_wins_worker_coalesces():
     assert w.idle(5)
     assert seen[-1] == 19 and len(seen) < 20 and seen == sorted(seen)
     w.stop()
+
+
+def test_reconnect_gets_a_state_snapshot(server):
+    c, state = server
+    with c.websocket_connect("/ws") as ws:
+        hello = json.loads(ws.receive_text())
+        assert hello["type"] == "hello"
+        got = []
+        want = {"scan.done", "landmarks", "design.ready"}
+        for _ in range(20):
+            d = json.loads(ws.receive_text())
+            T.parse_server_message(d)
+            got.append(d["type"])
+            if want <= set(got):
+                break
+        assert want <= set(got)

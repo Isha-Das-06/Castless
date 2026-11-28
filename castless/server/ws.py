@@ -122,6 +122,24 @@ class Hub:
     def detach(self, ws: WebSocket) -> None:
         self.clients.discard(ws)
 
+    SNAPSHOT_TYPES = ("scan.status", "scan.coverage", "scan.done", "landmarks", "design.ready", "compare.result",
+                      "timeline", "outputs.ready", "stickers.detected")
+
+    def snapshot(self) -> list[dict]:
+        """Latest state-bearing messages (per scan where it matters), for a client that (re)connects."""
+        latest: dict[tuple, dict] = {}
+        with self._lock:
+            for d in self.sent:
+                t = d.get("type")
+                if t not in self.SNAPSHOT_TYPES:
+                    continue
+                if t == "design.ready":
+                    key = (t, d.get("quality") == "final")
+                else:
+                    key = (t, d.get("scan_id", ""))
+                latest[key] = d
+        return sorted(latest.values(), key=lambda d: d["seq"])
+
     def last(self, type_: str) -> dict | None:
         for d in reversed(self.sent):
             if d.get("type") == type_:

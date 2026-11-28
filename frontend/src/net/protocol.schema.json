@@ -1,0 +1,2493 @@
+{
+  "$defs": {
+    "ArmFrame": {
+      "additionalProperties": false,
+      "properties": {
+        "T_world_arm": {
+          "description": "4x4, maps ArmFrame mm to world mm",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "crease_z": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "handedness": {
+          "default": "right",
+          "enum": [
+            "right",
+            "left"
+          ],
+          "type": "string"
+        },
+        "R_profile": {
+          "description": "(z_mm, mean radius mm) along the forearm",
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array",
+            "items": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "T_world_arm"
+      ],
+      "title": "ArmFrame",
+      "type": "object"
+    },
+    "Calib": {
+      "additionalProperties": false,
+      "properties": {
+        "stamp_offset_cam_m": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "title": "Calib",
+      "type": "object"
+    },
+    "Check": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "pass": {
+          "type": "boolean"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "pass"
+      ],
+      "title": "Check",
+      "type": "object"
+    },
+    "CompareResultMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "T_new_to_ref": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "icp_rmse_mm": {
+          "type": "number"
+        },
+        "fitness": {
+          "type": "number"
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "vol_ref_ml": {
+          "type": "number"
+        },
+        "vol_new_ml": {
+          "type": "number"
+        },
+        "delta_ml": {
+          "type": "number"
+        },
+        "mean_radial_mm": {
+          "type": "number"
+        },
+        "median_radial_mm": {
+          "type": "number"
+        },
+        "max_mm": {
+          "type": "number"
+        },
+        "circ_profile": {
+          "description": "(z_mm, circ_ref_mm, circ_new_mm)",
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "items": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "interference_pct": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "align_warning": {
+          "default": false,
+          "type": "boolean"
+        },
+        "type": {
+          "const": "compare.result",
+          "default": "compare.result",
+          "type": "string"
+        },
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "cid": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "heat_url": {
+          "type": "string"
+        },
+        "oldsplint_fit_url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "T_new_to_ref",
+        "icp_rmse_mm",
+        "fitness",
+        "vol_ref_ml",
+        "vol_new_ml",
+        "delta_ml",
+        "mean_radial_mm",
+        "median_radial_mm",
+        "max_mm",
+        "cid",
+        "from",
+        "to",
+        "heat_url",
+        "oldsplint_fit_url"
+      ],
+      "title": "CompareResultMsg",
+      "type": "object"
+    },
+    "Comparison": {
+      "additionalProperties": false,
+      "properties": {
+        "T_new_to_ref": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "icp_rmse_mm": {
+          "type": "number"
+        },
+        "fitness": {
+          "type": "number"
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "vol_ref_ml": {
+          "type": "number"
+        },
+        "vol_new_ml": {
+          "type": "number"
+        },
+        "delta_ml": {
+          "type": "number"
+        },
+        "mean_radial_mm": {
+          "type": "number"
+        },
+        "median_radial_mm": {
+          "type": "number"
+        },
+        "max_mm": {
+          "type": "number"
+        },
+        "circ_profile": {
+          "description": "(z_mm, circ_ref_mm, circ_new_mm)",
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "items": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "interference_pct": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "align_warning": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "T_new_to_ref",
+        "icp_rmse_mm",
+        "fitness",
+        "vol_ref_ml",
+        "vol_new_ml",
+        "delta_ml",
+        "mean_radial_mm",
+        "median_radial_mm",
+        "max_mm"
+      ],
+      "title": "Comparison",
+      "type": "object"
+    },
+    "CoverageRegions": {
+      "additionalProperties": false,
+      "properties": {
+        "thumb": {
+          "type": "number"
+        },
+        "wrist": {
+          "type": "number"
+        },
+        "forearm": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "thumb",
+        "wrist",
+        "forearm"
+      ],
+      "title": "CoverageRegions",
+      "type": "object"
+    },
+    "DesignMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "volume_cm3": {
+          "type": "number"
+        },
+        "grams": {
+          "type": "number"
+        },
+        "vents": {
+          "default": 0,
+          "type": "integer"
+        },
+        "min_wall_mm": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "volume_cm3",
+        "grams",
+        "min_wall_mm"
+      ],
+      "title": "DesignMetrics",
+      "type": "object"
+    },
+    "DesignParams": {
+      "additionalProperties": false,
+      "properties": {
+        "res_mm": {
+          "default": 1.0,
+          "maximum": 3.0,
+          "minimum": 0.4,
+          "type": "number"
+        },
+        "gap_mm": {
+          "default": 1.0,
+          "maximum": 5.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "thickness_mm": {
+          "default": 2.4,
+          "maximum": 6.0,
+          "minimum": 1.2,
+          "type": "number"
+        },
+        "arc_deg": {
+          "default": 200.0,
+          "maximum": 360,
+          "minimum": 90,
+          "type": "number"
+        },
+        "distal": {
+          "$ref": "#/$defs/DistalParams"
+        },
+        "proximal_len_mm": {
+          "default": 150.0,
+          "maximum": 260,
+          "minimum": 40,
+          "type": "number"
+        },
+        "thumb": {
+          "$ref": "#/$defs/ThumbParams"
+        },
+        "straps": {
+          "$ref": "#/$defs/StrapParams"
+        },
+        "relief": {
+          "$ref": "#/$defs/ReliefParams"
+        },
+        "vents": {
+          "$ref": "#/$defs/VentParams"
+        },
+        "name": {
+          "$ref": "#/$defs/NameParams"
+        },
+        "stickers": {
+          "items": {
+            "$ref": "#/$defs/Sticker"
+          },
+          "maxItems": 12,
+          "type": "array"
+        }
+      },
+      "title": "DesignParams",
+      "type": "object"
+    },
+    "DesignPreviewCmd": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "design.preview",
+          "default": "design.preview",
+          "type": "string"
+        },
+        "req_id": {
+          "type": "integer"
+        },
+        "scan_id": {
+          "type": "string"
+        },
+        "quality": {
+          "default": "draft",
+          "enum": [
+            "draft",
+            "final"
+          ],
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/DesignParams"
+        }
+      },
+      "required": [
+        "req_id",
+        "scan_id",
+        "params"
+      ],
+      "title": "DesignPreviewCmd",
+      "type": "object"
+    },
+    "DesignReadyMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "design.ready",
+          "default": "design.ready",
+          "type": "string"
+        },
+        "req_id": {
+          "type": "integer"
+        },
+        "quality": {
+          "enum": [
+            "draft",
+            "final"
+          ],
+          "type": "string"
+        },
+        "design_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mesh_url": {
+          "type": "string"
+        },
+        "glb_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "stl_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "validation": {
+          "$ref": "#/$defs/ValidationReport"
+        },
+        "metrics": {
+          "$ref": "#/$defs/DesignMetrics"
+        }
+      },
+      "required": [
+        "req_id",
+        "quality",
+        "mesh_url",
+        "validation",
+        "metrics"
+      ],
+      "title": "DesignReadyMsg",
+      "type": "object"
+    },
+    "DetectedSticker": {
+      "additionalProperties": false,
+      "properties": {
+        "design": {
+          "type": "string"
+        },
+        "pos_mm": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "normal": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "required": [
+        "design",
+        "pos_mm",
+        "normal"
+      ],
+      "title": "DetectedSticker",
+      "type": "object"
+    },
+    "DistalParams": {
+      "additionalProperties": false,
+      "properties": {
+        "plane_offset_mm": {
+          "default": 10.0,
+          "maximum": 40,
+          "minimum": -20,
+          "type": "number"
+        }
+      },
+      "title": "DistalParams",
+      "type": "object"
+    },
+    "ErrorMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "error",
+          "default": "error",
+          "type": "string"
+        },
+        "code": {
+          "enum": [
+            "E_NO_DEVICE",
+            "E_TRACKING_JUMP",
+            "E_LOW_COVERAGE",
+            "E_NO_HAND",
+            "E_ALIGN_POOR",
+            "E_VALIDATION",
+            "E_EMPTY_FIELD",
+            "E_BAD_REQUEST",
+            "E_INTERNAL"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "recoverable": {
+          "default": true,
+          "type": "boolean"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorMsg",
+      "type": "object"
+    },
+    "HelloMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "hello",
+          "default": "hello",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "live",
+            "replay"
+          ],
+          "type": "string"
+        },
+        "recordings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "HelloMsg",
+      "type": "object"
+    },
+    "JobProgressMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "job.progress",
+          "default": "job.progress",
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "pct": {
+          "type": "number"
+        },
+        "label": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "job_id",
+        "pct"
+      ],
+      "title": "JobProgressMsg",
+      "type": "object"
+    },
+    "LandmarkPoints": {
+      "additionalProperties": false,
+      "properties": {
+        "wrist": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "thumb_cmc": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "thumb_mcp": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "thumb_ip": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "thumb_tip": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "index_mcp": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "middle_mcp": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "pinky_mcp": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "radial_styloid": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "ulnar_styloid": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "required": [
+        "wrist",
+        "thumb_cmc",
+        "thumb_mcp",
+        "thumb_ip",
+        "thumb_tip",
+        "index_mcp",
+        "middle_mcp",
+        "pinky_mcp",
+        "radial_styloid",
+        "ulnar_styloid"
+      ],
+      "title": "LandmarkPoints",
+      "type": "object"
+    },
+    "Landmarks": {
+      "additionalProperties": false,
+      "properties": {
+        "pts_mm": {
+          "$ref": "#/$defs/LandmarkPoints"
+        },
+        "source": {
+          "default": "mediapipe",
+          "enum": [
+            "mediapipe",
+            "manual",
+            "synthetic"
+          ],
+          "type": "string"
+        },
+        "confidence": {
+          "default": 1.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "pts_mm"
+      ],
+      "title": "Landmarks",
+      "type": "object"
+    },
+    "LandmarksMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "landmarks",
+          "default": "landmarks",
+          "type": "string"
+        },
+        "scan_id": {
+          "type": "string"
+        },
+        "pts_mm": {
+          "$ref": "#/$defs/LandmarkPoints"
+        },
+        "forearm_axis": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "required": [
+        "scan_id",
+        "pts_mm",
+        "forearm_axis"
+      ],
+      "title": "LandmarksMsg",
+      "type": "object"
+    },
+    "NameParams": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "default": "",
+          "maxLength": 24,
+          "type": "string"
+        },
+        "height_mm": {
+          "default": 12.0,
+          "maximum": 30,
+          "minimum": 4,
+          "type": "number"
+        },
+        "depth_mm": {
+          "default": 1.0,
+          "maximum": 2.0,
+          "minimum": 0.3,
+          "type": "number"
+        },
+        "side": {
+          "default": "radial",
+          "enum": [
+            "radial",
+            "ulnar",
+            "dorsal"
+          ],
+          "type": "string"
+        }
+      },
+      "title": "NameParams",
+      "type": "object"
+    },
+    "OutputsReadyMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "outputs.ready",
+          "default": "outputs.ready",
+          "type": "string"
+        },
+        "design_id": {
+          "type": "string"
+        },
+        "pattern_svg_url": {
+          "type": "string"
+        },
+        "pdf_url": {
+          "type": "string"
+        },
+        "dxf_url": {
+          "type": "string"
+        },
+        "distortion_p95_pct": {
+          "type": "number"
+        },
+        "slicer": {
+          "$ref": "#/$defs/SlicerEstimate"
+        }
+      },
+      "required": [
+        "design_id",
+        "pattern_svg_url",
+        "pdf_url",
+        "dxf_url",
+        "distortion_p95_pct",
+        "slicer"
+      ],
+      "title": "OutputsReadyMsg",
+      "type": "object"
+    },
+    "OutputsRequestCmd": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "outputs.request",
+          "default": "outputs.request",
+          "type": "string"
+        },
+        "design_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "design_id"
+      ],
+      "title": "OutputsRequestCmd",
+      "type": "object"
+    },
+    "PingCmd": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "ping",
+          "default": "ping",
+          "type": "string"
+        },
+        "t": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "t"
+      ],
+      "title": "PingCmd",
+      "type": "object"
+    },
+    "PipelineStepMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "pipeline.step",
+          "default": "pipeline.step",
+          "type": "string"
+        },
+        "job_id": {
+          "type": "string"
+        },
+        "step": {
+          "enum": [
+            "fuse",
+            "landmarks",
+            "shell",
+            "relief",
+            "vents",
+            "validate",
+            "export"
+          ],
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "start",
+            "done",
+            "fail"
+          ],
+          "type": "string"
+        },
+        "ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "job_id",
+        "step",
+        "state"
+      ],
+      "title": "PipelineStepMsg",
+      "type": "object"
+    },
+    "Region": {
+      "additionalProperties": false,
+      "properties": {
+        "z0": {
+          "default": 20.0,
+          "type": "number"
+        },
+        "z1": {
+          "default": 120.0,
+          "type": "number"
+        }
+      },
+      "title": "Region",
+      "type": "object"
+    },
+    "ReliefParams": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "default": true,
+          "type": "boolean"
+        },
+        "height_mm": {
+          "default": 2.5,
+          "maximum": 6,
+          "minimum": 0,
+          "type": "number"
+        },
+        "radius_mm": {
+          "default": 8.0,
+          "maximum": 20,
+          "minimum": 2,
+          "type": "number"
+        },
+        "curvature_pct": {
+          "default": 95.0,
+          "maximum": 100,
+          "minimum": 50,
+          "type": "number"
+        },
+        "extra_pts": {
+          "items": {
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array",
+            "items": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "title": "ReliefParams",
+      "type": "object"
+    },
+    "RescanStartCmd": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "rescan.start",
+          "default": "rescan.start",
+          "type": "string"
+        }
+      },
+      "title": "RescanStartCmd",
+      "type": "object"
+    },
+    "ScanCoverageMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "scan.coverage",
+          "default": "scan.coverage",
+          "type": "string"
+        },
+        "scan_id": {
+          "type": "string"
+        },
+        "pct": {
+          "type": "number"
+        },
+        "regions": {
+          "$ref": "#/$defs/CoverageRegions"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "focus_region": {
+          "anyOf": [
+            {
+              "enum": [
+                "thumb",
+                "wrist",
+                "forearm"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "scan_id",
+        "pct",
+        "regions"
+      ],
+      "title": "ScanCoverageMsg",
+      "type": "object"
+    },
+    "ScanDoneMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "scan.done",
+          "default": "scan.done",
+          "type": "string"
+        },
+        "scan_id": {
+          "type": "string"
+        },
+        "skin_url": {
+          "type": "string"
+        },
+        "wrist_circ_mm": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "scan_id",
+        "skin_url",
+        "wrist_circ_mm"
+      ],
+      "title": "ScanDoneMsg",
+      "type": "object"
+    },
+    "ScanMeta": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "created_utc": {
+          "type": "string"
+        },
+        "display_time": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source": {
+          "enum": [
+            "record3d",
+            "replay",
+            "vggt",
+            "synthetic",
+            "r3d"
+          ],
+          "type": "string"
+        },
+        "depth_wh": {
+          "default": [
+            256,
+            192
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array",
+          "items": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            }
+          ]
+        },
+        "rgb_wh": {
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array",
+          "items": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            }
+          ]
+        },
+        "K_rgb": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "depth_units": {
+          "const": "mm_u16",
+          "default": "mm_u16",
+          "type": "string"
+        },
+        "pose_conv": {
+          "const": "arkit_c2w",
+          "default": "arkit_c2w",
+          "type": "string"
+        },
+        "frame_count": {
+          "type": "integer"
+        },
+        "fps": {
+          "type": "number"
+        },
+        "device": {
+          "default": "",
+          "type": "string"
+        },
+        "calib": {
+          "$ref": "#/$defs/Calib"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "enum": [
+                "A",
+                "B"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "created_utc",
+        "source",
+        "rgb_wh",
+        "K_rgb",
+        "frame_count",
+        "fps"
+      ],
+      "title": "ScanMeta",
+      "type": "object"
+    },
+    "ScanStartCmd": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "scan.start",
+          "default": "scan.start",
+          "type": "string"
+        },
+        "label": {
+          "default": "A",
+          "enum": [
+            "A",
+            "B"
+          ],
+          "type": "string"
+        }
+      },
+      "title": "ScanStartCmd",
+      "type": "object"
+    },
+    "ScanStatusMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "scan.status",
+          "default": "scan.status",
+          "type": "string"
+        },
+        "scan_id": {
+          "type": "string"
+        },
+        "label": {
+          "enum": [
+            "A",
+            "B"
+          ],
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "streaming",
+            "fusing",
+            "processing",
+            "ready",
+            "error"
+          ],
+          "type": "string"
+        },
+        "fps": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "frames": {
+          "default": 0,
+          "type": "integer"
+        },
+        "tracking": {
+          "default": "normal",
+          "enum": [
+            "normal",
+            "limited",
+            "lost"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "scan_id",
+        "label",
+        "state"
+      ],
+      "title": "ScanStatusMsg",
+      "type": "object"
+    },
+    "ScanStopCmd": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "scan.stop",
+          "default": "scan.stop",
+          "type": "string"
+        }
+      },
+      "title": "ScanStopCmd",
+      "type": "object"
+    },
+    "SessionInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "type": "string"
+        },
+        "handedness": {
+          "default": "right",
+          "enum": [
+            "right",
+            "left"
+          ],
+          "type": "string"
+        },
+        "created": {
+          "type": "string"
+        },
+        "reference_scan_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "created"
+      ],
+      "title": "SessionInfo",
+      "type": "object"
+    },
+    "SessionModeCmd": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "session.mode",
+          "default": "session.mode",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "live",
+            "replay"
+          ],
+          "type": "string"
+        },
+        "recording": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "title": "SessionModeCmd",
+      "type": "object"
+    },
+    "SlicerEstimate": {
+      "additionalProperties": false,
+      "properties": {
+        "print_min": {
+          "type": "number"
+        },
+        "grams": {
+          "type": "number"
+        },
+        "layers": {
+          "type": "integer"
+        },
+        "estimated": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "print_min",
+        "grams",
+        "layers"
+      ],
+      "title": "SlicerEstimate",
+      "type": "object"
+    },
+    "StampEventMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "stamp.event",
+          "default": "stamp.event",
+          "type": "string"
+        },
+        "sticker_id": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "pos_mm": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "normal": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "snap_dist_mm": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "sticker_id",
+        "design",
+        "pos_mm",
+        "normal",
+        "snap_dist_mm"
+      ],
+      "title": "StampEventMsg",
+      "type": "object"
+    },
+    "Sticker": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "design": {
+          "maxLength": 32,
+          "type": "string"
+        },
+        "pos_mm": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "normal": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "size_mm": {
+          "default": 20.0,
+          "maximum": 60,
+          "minimum": 5,
+          "type": "number"
+        },
+        "rot_deg": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "mode": {
+          "default": "emboss",
+          "enum": [
+            "emboss",
+            "cutout"
+          ],
+          "type": "string"
+        },
+        "source": {
+          "default": "screen",
+          "enum": [
+            "screen",
+            "phone",
+            "detected"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "design",
+        "pos_mm",
+        "normal"
+      ],
+      "title": "Sticker",
+      "type": "object"
+    },
+    "StickerArmCmd": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "sticker.arm",
+          "default": "sticker.arm",
+          "type": "string"
+        },
+        "sticker_id": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sticker_id",
+        "design"
+      ],
+      "title": "StickerArmCmd",
+      "type": "object"
+    },
+    "StickerPlaceCmd": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "sticker.place",
+          "default": "sticker.place",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "design": {
+          "type": "string"
+        },
+        "pos_mm": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "normal": {
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "scale": {
+          "default": 1.0,
+          "type": "number"
+        },
+        "rot_deg": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "source": {
+          "default": "screen",
+          "enum": [
+            "screen",
+            "phone",
+            "detected"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "design",
+        "pos_mm",
+        "normal"
+      ],
+      "title": "StickerPlaceCmd",
+      "type": "object"
+    },
+    "StickersDetectedMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "stickers.detected",
+          "default": "stickers.detected",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/DetectedSticker"
+          },
+          "type": "array"
+        },
+        "strokes_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "title": "StickersDetectedMsg",
+      "type": "object"
+    },
+    "StrapParams": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "default": 2,
+          "maximum": 4,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "slot_len_mm": {
+          "default": 28.0,
+          "maximum": 50,
+          "minimum": 10,
+          "type": "number"
+        },
+        "slot_w_mm": {
+          "default": 4.0,
+          "maximum": 10,
+          "minimum": 2,
+          "type": "number"
+        }
+      },
+      "title": "StrapParams",
+      "type": "object"
+    },
+    "ThumbParams": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "default": "cutout",
+          "enum": [
+            "cutout",
+            "none"
+          ],
+          "type": "string"
+        },
+        "clearance_mm": {
+          "default": 3.0,
+          "maximum": 10,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "title": "ThumbParams",
+      "type": "object"
+    },
+    "TimelineMsg": {
+      "additionalProperties": false,
+      "properties": {
+        "v": {
+          "const": 1,
+          "default": 1,
+          "type": "integer"
+        },
+        "sid": {
+          "default": "",
+          "type": "string"
+        },
+        "seq": {
+          "default": 0,
+          "type": "integer"
+        },
+        "type": {
+          "const": "timeline",
+          "default": "timeline",
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/TimelinePoint"
+          },
+          "type": "array"
+        },
+        "morph_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trend": {
+          "$ref": "#/$defs/Trend"
+        }
+      },
+      "required": [
+        "points",
+        "trend"
+      ],
+      "title": "TimelineMsg",
+      "type": "object"
+    },
+    "TimelinePoint": {
+      "additionalProperties": false,
+      "properties": {
+        "scan_id": {
+          "type": "string"
+        },
+        "t": {
+          "type": "string"
+        },
+        "vol_ml": {
+          "type": "number"
+        },
+        "simulated": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "scan_id",
+        "t",
+        "vol_ml"
+      ],
+      "title": "TimelinePoint",
+      "type": "object"
+    },
+    "Trend": {
+      "additionalProperties": false,
+      "properties": {
+        "ml_per_day": {
+          "type": "number"
+        },
+        "threshold_ml": {
+          "type": "number"
+        },
+        "refit_in_days": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "ml_per_day",
+        "threshold_ml"
+      ],
+      "title": "Trend",
+      "type": "object"
+    },
+    "ValidationReport": {
+      "additionalProperties": false,
+      "properties": {
+        "watertight": {
+          "type": "boolean"
+        },
+        "manifold": {
+          "type": "boolean"
+        },
+        "islands_removed": {
+          "default": 0,
+          "type": "integer"
+        },
+        "min_wall_mm": {
+          "type": "number"
+        },
+        "thin_area_pct": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "overhang_cm2": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "repaired": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pass": {
+          "type": "boolean"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "watertight",
+        "manifold",
+        "min_wall_mm",
+        "pass"
+      ],
+      "title": "ValidationReport",
+      "type": "object"
+    },
+    "VentParams": {
+      "additionalProperties": false,
+      "properties": {
+        "on": {
+          "default": true,
+          "type": "boolean"
+        },
+        "airflow": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "min_strut_mm": {
+          "default": 2.5,
+          "maximum": 8,
+          "minimum": 1.5,
+          "type": "number"
+        },
+        "cell_min_mm": {
+          "default": 6.0,
+          "maximum": 30,
+          "minimum": 3,
+          "type": "number"
+        },
+        "cell_max_mm": {
+          "default": 18.0,
+          "maximum": 40,
+          "minimum": 4,
+          "type": "number"
+        },
+        "pattern": {
+          "default": "voronoi",
+          "enum": [
+            "voronoi",
+            "honeycomb",
+            "stars",
+            "scales",
+            "marker"
+          ],
+          "type": "string"
+        },
+        "seed": {
+          "default": 7,
+          "type": "integer"
+        }
+      },
+      "title": "VentParams",
+      "type": "object"
+    }
+  },
+  "description": "Container that pulls every contract type into one schema.",
+  "properties": {
+    "server": {
+      "discriminator": {
+        "mapping": {
+          "compare.result": "#/$defs/CompareResultMsg",
+          "design.ready": "#/$defs/DesignReadyMsg",
+          "error": "#/$defs/ErrorMsg",
+          "hello": "#/$defs/HelloMsg",
+          "job.progress": "#/$defs/JobProgressMsg",
+          "landmarks": "#/$defs/LandmarksMsg",
+          "outputs.ready": "#/$defs/OutputsReadyMsg",
+          "pipeline.step": "#/$defs/PipelineStepMsg",
+          "scan.coverage": "#/$defs/ScanCoverageMsg",
+          "scan.done": "#/$defs/ScanDoneMsg",
+          "scan.status": "#/$defs/ScanStatusMsg",
+          "stamp.event": "#/$defs/StampEventMsg",
+          "stickers.detected": "#/$defs/StickersDetectedMsg",
+          "timeline": "#/$defs/TimelineMsg"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/HelloMsg"
+        },
+        {
+          "$ref": "#/$defs/ScanStatusMsg"
+        },
+        {
+          "$ref": "#/$defs/ScanCoverageMsg"
+        },
+        {
+          "$ref": "#/$defs/ScanDoneMsg"
+        },
+        {
+          "$ref": "#/$defs/PipelineStepMsg"
+        },
+        {
+          "$ref": "#/$defs/LandmarksMsg"
+        },
+        {
+          "$ref": "#/$defs/DesignReadyMsg"
+        },
+        {
+          "$ref": "#/$defs/CompareResultMsg"
+        },
+        {
+          "$ref": "#/$defs/TimelineMsg"
+        },
+        {
+          "$ref": "#/$defs/StampEventMsg"
+        },
+        {
+          "$ref": "#/$defs/StickersDetectedMsg"
+        },
+        {
+          "$ref": "#/$defs/OutputsReadyMsg"
+        },
+        {
+          "$ref": "#/$defs/JobProgressMsg"
+        },
+        {
+          "$ref": "#/$defs/ErrorMsg"
+        }
+      ]
+    },
+    "client": {
+      "discriminator": {
+        "mapping": {
+          "design.preview": "#/$defs/DesignPreviewCmd",
+          "outputs.request": "#/$defs/OutputsRequestCmd",
+          "ping": "#/$defs/PingCmd",
+          "rescan.start": "#/$defs/RescanStartCmd",
+          "scan.start": "#/$defs/ScanStartCmd",
+          "scan.stop": "#/$defs/ScanStopCmd",
+          "session.mode": "#/$defs/SessionModeCmd",
+          "sticker.arm": "#/$defs/StickerArmCmd",
+          "sticker.place": "#/$defs/StickerPlaceCmd"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SessionModeCmd"
+        },
+        {
+          "$ref": "#/$defs/ScanStartCmd"
+        },
+        {
+          "$ref": "#/$defs/ScanStopCmd"
+        },
+        {
+          "$ref": "#/$defs/RescanStartCmd"
+        },
+        {
+          "$ref": "#/$defs/DesignPreviewCmd"
+        },
+        {
+          "$ref": "#/$defs/StickerArmCmd"
+        },
+        {
+          "$ref": "#/$defs/StickerPlaceCmd"
+        },
+        {
+          "$ref": "#/$defs/OutputsRequestCmd"
+        },
+        {
+          "$ref": "#/$defs/PingCmd"
+        }
+      ]
+    },
+    "design_params": {
+      "$ref": "#/$defs/DesignParams"
+    },
+    "landmarks": {
+      "$ref": "#/$defs/Landmarks"
+    },
+    "arm_frame": {
+      "$ref": "#/$defs/ArmFrame"
+    },
+    "validation": {
+      "$ref": "#/$defs/ValidationReport"
+    },
+    "comparison": {
+      "$ref": "#/$defs/Comparison"
+    },
+    "session": {
+      "$ref": "#/$defs/SessionInfo"
+    },
+    "scan_meta": {
+      "$ref": "#/$defs/ScanMeta"
+    }
+  },
+  "required": [
+    "server",
+    "client",
+    "design_params",
+    "landmarks",
+    "arm_frame",
+    "validation",
+    "comparison",
+    "session",
+    "scan_meta"
+  ],
+  "title": "Protocol",
+  "type": "object"
+}

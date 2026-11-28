@@ -1,0 +1,368 @@
+/* Two registers on one set of tokens: "clinic" (numbers first) and "sticker-book" (Design only).
+   Base size scales with the viewport height: 24 px at 1080 p, nothing smaller (plan section 8). */
+:root {
+  --bg: #0e1116;
+  --panel: #171b22;
+  --border: #2a313c;
+  --text: #f4f1ea;
+  --muted: #a3abb6;
+  --green: #009e73;
+  --vermilion: #d55e00;
+  --orange: #e69f00;
+  --sky: #56b4e9;
+  --blue: #0072b2;
+  --violet: #a78bfa;
+  --splint: #ede8df;
+  --fs: max(24px, calc(100vh / 45));
+  --font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-sticker: "Fredoka", "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --radius: 14px;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f4f1ea;
+  --panel: #ffffff;
+  --border: #d8d2c4;
+  --text: #14171c;
+  --muted: #5b6470;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs);
+  overflow: hidden;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: calc(var(--fs) * 2.7) 1fr calc(var(--fs) * 2.4);
+  grid-template-columns: 68fr 32fr;
+  grid-template-areas: "bar bar" "view panel" "ticker ticker";
+  height: 100vh;
+}
+
+/* ---------- mode bar ---------- */
+.modebar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0 0.8em;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-right: 0.6em;
+}
+.tabs {
+  display: flex;
+  gap: 0.15em;
+  flex: 1;
+}
+.tab {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 0.25em 0.55em;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab .k {
+  opacity: 0.55;
+  margin-right: 0.3em;
+}
+.tab:hover {
+  border-color: var(--violet);
+}
+.tab.on {
+  color: var(--text);
+  border-color: var(--violet);
+  background: color-mix(in srgb, var(--violet) 16%, transparent);
+}
+.chip {
+  padding: 0.15em 0.6em;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.chip.live {
+  border-color: var(--green);
+  color: var(--green);
+}
+.chip.rec {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.dot {
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--vermilion);
+  display: inline-block;
+}
+.dot.open {
+  background: var(--green);
+}
+.dot.connecting {
+  background: var(--orange);
+}
+
+/* ---------- viewport + panel ---------- */
+.viewport {
+  grid-area: view;
+  position: relative;
+  min-height: 0;
+}
+.viewport canvas {
+  display: block;
+}
+.panel {
+  grid-area: panel;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  padding: 0.8em 1em;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8em;
+}
+.panel h2 {
+  margin: 0;
+  font-size: 1.25em;
+}
+.panel .lede {
+  color: var(--muted);
+  margin: 0;
+}
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.6em 0.8em;
+}
+.action {
+  background: var(--violet);
+  color: #14171c;
+  border: none;
+  border-radius: var(--radius);
+  padding: 0.5em 0.9em;
+  font-weight: 700;
+  cursor: pointer;
+}
+.action.secondary {
+  background: none;
+  color: var(--text);
+  border: 1px solid var(--violet);
+}
+.action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.hint {
+  color: var(--muted);
+}
+.kbd {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0 0.3em;
+  font-size: 1em;
+}
+
+/* ---------- big numbers ---------- */
+.bigstat .v {
+  font-size: calc(var(--fs) * 5);
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.bigstat .u {
+  font-size: calc(var(--fs) * 1.6);
+  color: var(--muted);
+  margin-left: 0.15em;
+}
+.bigstat .l {
+  color: var(--muted);
+}
+.bigstat.mid .v {
+  font-size: calc(var(--fs) * 3);
+}
+
+/* ---------- sliders ---------- */
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15em 0.6em;
+}
+.slider input[type="range"] {
+  grid-column: 1 / -1;
+  accent-color: var(--violet);
+  height: 1.4em;
+}
+.slider .val {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- checklist ---------- */
+.checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2em;
+}
+.checks li::before {
+  content: "✓ ";
+  color: var(--green);
+  font-weight: 700;
+}
+.checks li.fail::before {
+  content: "✕ ";
+  color: var(--vermilion);
+}
+
+/* ---------- coverage ---------- */
+.prompt {
+  font-size: calc(var(--fs) * 2);
+  line-height: 1.15;
+  font-weight: 700;
+}
+.bar {
+  height: 0.55em;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+}
+.bar.low > i {
+  background: var(--vermilion);
+}
+
+/* ---------- legend ---------- */
+.legend .ramp {
+  height: 0.8em;
+  border-radius: 6px;
+}
+.legend .ticks {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- ticker ---------- */
+.ticker {
+  grid-area: ticker;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+.stage {
+  padding: 0.2em 0.7em;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  transition: all 0.25s;
+}
+.stage.active {
+  color: var(--text);
+  border-color: var(--orange);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--orange) 30%, transparent);
+}
+.stage.done {
+  color: var(--text);
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+}
+.stage.fail {
+  border-color: var(--vermilion);
+  color: var(--vermilion);
+}
+.arrow {
+  color: var(--muted);
+}
+
+/* ---------- overlays ---------- */
+.toasts {
+  position: absolute;
+  right: 0.8em;
+  bottom: 0.8em;
+  display: grid;
+  gap: 0.4em;
+  max-width: 70%;
+}
+.toast {
+  background: var(--panel);
+  border: 1px solid var(--vermilion);
+  border-radius: var(--radius);
+  padding: 0.4em 0.8em;
+  cursor: pointer;
+}
+.toast .code {
+  color: var(--vermilion);
+  font-weight: 700;
+  margin-right: 0.4em;
+}
+.probe {
+  position: absolute;
+  left: 0.8em;
+  top: 0.8em;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.2em 0.6em;
+  font-variant-numeric: tabular-nums;
+}
+.debug {
+  position: absolute;
+  left: 0.8em;
+  bottom: 0.8em;
+  font-family: ui-monospace, monospace;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  border: 1px solid var(--border);
+  padding: 0.4em 0.6em;
+  border-radius: 8px;
+  white-space: pre;
+}
+.badge {
+  position: absolute;
+  top: 0.8em;
+  right: 0.8em;
+}
+.progress {
+  position: absolute;
+  left: 50%;
+  top: 0.8em;
+  transform: translateX(-50%);
+  min-width: 40%;
+}
+
+/* sticker-book register (Design step only) */
+.panel.sticker {
+  font-family: var(--font-sticker);
+}
+.panel.sticker h2 {
+  font-weight: 600;
+}

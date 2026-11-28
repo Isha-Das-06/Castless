@@ -1,0 +1,88 @@
+{
+ "cmesh": {
+  "nv": 257,
+  "nf": 300,
+  "kind": "shell",
+  "id": "d_fixture",
+  "req_id": 42,
+  "V0": [
+   12.18868350982666,
+   -41.599365234375,
+   30.018047332763672
+  ],
+  "Vlast": [
+   -51.19363784790039,
+   67.27266693115234,
+   69.1598129272461
+  ],
+  "F0": [
+   212,
+   81,
+   31
+  ],
+  "gap_sum": 396.6131720300764,
+  "uv5": [
+   0.1544230878353119,
+   0.1976669877767563
+  ]
+ },
+ "pf": {
+  "count": 1000,
+  "seq": 77,
+  "scan_no": 1,
+  "flags": 2,
+  "xyz0": [
+   -144.0,
+   -51.0,
+   33.0
+  ],
+  "xyz999": [
+   25.0,
+   218.0,
+   186.0
+  ],
+  "obs_sum": 3900
+ },
+ "default_params": {
+  "res_mm": 1.0,
+  "gap_mm": 1.0,
+  "thickness_mm": 2.4,
+  "arc_deg": 200.0,
+  "distal": {
+   "plane_offset_mm": 10.0
+  },
+  "proximal_len_mm": 150.0,
+  "thumb": {
+   "mode": "cutout",
+   "clearance_mm": 3.0
+  },
+  "straps": {
+   "count": 2,
+   "slot_len_mm": 28.0,
+   "slot_w_mm": 4.0
+  },
+  "relief": {
+   "on": true,
+   "height_mm": 2.5,
+   "radius_mm": 8.0,
+   "curvature_pct": 95.0,
+   "extra_pts": []
+  },
+  "vents": {
+   "on": true,
+   "airflow": 0.5,
+   "min_strut_mm": 2.5,
+   "cell_min_mm": 6.0,
+   "cell_max_mm": 18.0,
+   "pattern": "voronoi",
+   "seed": 7
+  },
+  "name": {
+   "text": "",
+   "height_mm": 12.0,
+   "depth_mm": 1.0,
+   "side": "radial"
+  },
+  "stickers": []
+ }
+}

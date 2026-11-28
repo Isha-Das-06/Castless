@@ -387,8 +387,11 @@ class State:
         await sock.accept()
         await self.hub.attach(sock)
         self.ensure_session()
+        snap = self.hub.snapshot()  # before hello is recorded
         hello = self.hub.stamp(T.HelloMsg(mode=self.mode, recordings=self.recordings()))
         await sock.send_text(json.dumps(hello))
+        for d in snap:  # a reloaded page picks up where the session is
+            await sock.send_text(json.dumps(d))
         try:
             while True:
                 msg = await sock.receive()
