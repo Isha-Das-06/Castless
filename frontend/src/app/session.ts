@@ -24,7 +24,15 @@ class Session {
     this.scheduler = new PreviewScheduler(
       (cmd) => this.send(cmd),
       () => activeScan(useStore.getState())?.scanId ?? null,
+      // Number this page's requests from the clock, so they are always newer than anything an
+      // earlier page (or the server's automatic first splint, which reuses those numbers) sent.
+      Date.now(),
     );
+    // mirror "updating / building print-quality / idle" into the store for the status badge
+    this.scheduler.onChange = () => {
+      const busy = this.scheduler.status();
+      if (useStore.getState().designBusy !== busy) useStore.setState({ designBusy: busy });
+    };
   }
 
   start(t: Transport = new WsTransport()): void {
@@ -43,7 +51,11 @@ class Session {
           this.recording.lines.push(JSON.stringify({ t: (performance.now() - this.recording.t0) / 1000, msg: m }));
         }
         if (m.type === "error") this.scheduler.onError();
-        useStore.getState().apply(m, (id) => this.scheduler.onReady(id));
+        useStore.getState().apply(m, (id) => {
+          const ok = this.scheduler.onReady(id);
+          if (ok) useStore.setState({ designUpdatedAt: Date.now() });
+          return ok;
+        });
         // a phone tap on the arm places the armed sticker in the design
         if (m.type === "stamp.event" && t.kind === "ws") {
           this.placeSticker(m.design, m.pos_mm as [number, number, number], m.normal as [number, number, number], "phone");

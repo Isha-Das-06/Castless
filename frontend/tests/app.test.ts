@@ -17,6 +17,22 @@ describe("preview scheduler", () => {
     return { s, sent };
   };
 
+  it("reports updating, then building print-quality, then idle", () => {
+    const { s } = make();
+    const seen: string[] = [];
+    s.onChange = () => seen.push(s.status());
+    s.input(DEFAULT_PARAMS);
+    expect(s.status()).toBe("draft"); // waiting out the debounce
+    vi.advanceTimersByTime(DEBOUNCE_MS);
+    expect(s.status()).toBe("draft"); // preview in flight
+    s.release(DEFAULT_PARAMS);
+    s.onReady(1); // the preview arrives; the final is still queued behind it
+    expect(s.status()).toBe("final");
+    s.onReady(2); // print-quality arrives
+    expect(s.status()).toBe("idle");
+    expect(seen.at(-1)).toBe("idle");
+  });
+
   it("debounces drags by 120 ms (trailing)", () => {
     const { s, sent } = make();
     for (let i = 0; i < 5; i++) {
@@ -50,6 +66,16 @@ describe("preview scheduler", () => {
       [1, "draft"],
       [2, "final"],
     ]);
+    expect(s.onReady(1)).toBe(true); // the quick preview still shows while the final builds
+    expect(s.onReady(2)).toBe(true);
+    expect(s.onReady(1)).toBe(false); // a late preview never replaces the final
+  });
+
+  it("drops a preview superseded by a newer preview", () => {
+    const { s } = make();
+    s.request("draft", DEFAULT_PARAMS); // 1 in flight
+    s.request("draft", DEFAULT_PARAMS); // 2 queued
+    s.onReady(1); // frees the slot: 2 goes out
     expect(s.onReady(1)).toBe(false);
     expect(s.onReady(2)).toBe(true);
   });

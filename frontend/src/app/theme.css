@@ -781,3 +781,69 @@ b {
   margin-right: 0.35em;
   vertical-align: -0.05em;
 }
+
+/* splint update feedback */
+.status {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-size: 0.85em;
+  color: var(--muted);
+  min-height: 1.5em;
+}
+.status.busy {
+  color: var(--orange);
+}
+.status.fresh {
+  color: var(--green);
+}
+.spinner {
+  flex: none;
+  width: 0.85em;
+  height: 0.85em;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.7s linear infinite;
+}
+.tick {
+  font-style: normal;
+  font-weight: 600;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.busy-pill {
+  position: absolute;
+  top: 0.8em;
+  right: 1em;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.35em 0.9em;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  font-size: 0.85em;
+  color: var(--orange);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+.busy-pill.fresh {
+  color: var(--green);
+}
+.flash-wrap {
+  animation: flash 1.2s ease-out;
+  border-radius: var(--radius-lg);
+}
+@keyframes flash {
+  0% {
+    box-shadow: 0 0 0 2px var(--green);
+    background: color-mix(in srgb, var(--green) 14%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+    background: transparent;
+  }
+}

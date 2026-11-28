@@ -59,9 +59,6 @@ function ArmParts({ scanId }: { scanId: string }) {
           <dd>{info.scanned ? "scanned" : `${Math.round(info.estimated_pct)} % estimated`}</dd>
         </dl>
       )}
-      {info && !info.scanned && (
-        <div className="hint">Rest the arm on two books or mugs and sweep underneath to scan the palm side for real.</div>
-      )}
     </div>
   );
 }

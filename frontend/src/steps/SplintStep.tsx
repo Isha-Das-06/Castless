@@ -25,6 +25,8 @@ export function SplintStep() {
   const params = useStore((s) => s.params);
   const v = design?.validation;
   const gap = params.gap_mm ?? 1;
+  // remounts (and so replays the highlight) whenever a new splint arrives
+  const flashKey = `${design?.req_id ?? "none"}-${design?.quality ?? ""}`;
   return (
     <>
       <h2>Splint</h2>
@@ -35,10 +37,19 @@ export function SplintStep() {
         straps hold it on, so it slides on and off without a cast saw.
       </p>
       <SliderPanel />
+      {design && (
+        <div key={flashKey} className="flash-wrap">
+          <Stats>
+            <BigStat size="mid" value={design.metrics.grams.toFixed(0)} unit="g" label="PLA mass" />
+            <BigStat size="mid" value={design.metrics.volume_cm3.toFixed(0)} unit="cm³" label="Volume" />
+            <BigStat size="mid" value={(v?.median_wall_mm ?? 0).toFixed(1)} unit="mm" label="Wall" />
+          </Stats>
+        </div>
+      )}
       <div className="card">
         <div className="label">Print check {design ? (design.quality === "final" ? "· final" : "· preview") : ""}</div>
         {v ? (
-          <ul className="checks">
+          <ul key={flashKey} className="checks flash-wrap">
             {v.checks?.map((c) => (
               <li key={c.name} className={c.pass ? "" : "fail"}>
                 <span>
@@ -52,12 +63,6 @@ export function SplintStep() {
           <div className="hint">waiting for the first shell…</div>
         )}
       </div>
-      {design && (
-        <Stats>
-          <BigStat size="mid" value={design.metrics.grams.toFixed(0)} unit="g" label="PLA mass" />
-          <BigStat size="mid" value={design.metrics.volume_cm3.toFixed(0)} unit="cm³" label="Volume" />
-        </Stats>
-      )}
     </>
   );
 }

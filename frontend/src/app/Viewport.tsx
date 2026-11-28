@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { Engine } from "../scene/Engine";
 import { probe as probeAt, type Probe } from "../scene/raycast";
 import { useStore } from "../state/store";
+import { DesignBusyOverlay } from "../ui/DesignStatus";
 import { DebugOverlay, Progress, Toasts } from "../ui/Overlays";
 import { session, setMorphHook } from "./session";
 import type { StepId } from "./steps";
@@ -202,6 +203,7 @@ export function Viewport() {
           gap <b>{probe.value.toFixed(1)} mm</b>
         </div>
       )}
+      {(step === "splint" || step === "fit" || step === "design") && <DesignBusyOverlay />}
       <Progress />
       <Toasts />
       <DebugOverlay fps={() => engine?.fps() ?? 0} />

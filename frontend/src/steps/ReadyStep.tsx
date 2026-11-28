@@ -12,13 +12,6 @@ export function ReadyStep() {
       <h2>Rest your forearm on the table</h2>
       <p className="lede">Palm down, fingers relaxed. The phone sweeps slowly from the elbow to the knuckles.</p>
       <div className="card">
-        <div className="label">Tip: scan the palm side too</div>
-        <p style={{ margin: "0.4em 0 0", fontSize: "0.92em" }}>
-          Rest the arm on two books or mugs, one under the elbow and one under the hand, then tilt the phone and sweep
-          underneath. Flat on the table also works: the hidden palm side is then estimated.
-        </p>
-      </div>
-      <div className="card">
         <div className="label">System</div>
         <dl className="kv" style={{ marginTop: "0.5em" }}>
           <dt>Server</dt>
@@ -36,7 +29,10 @@ export function ReadyStep() {
       <button className="action" onClick={() => session.mainAction("ready")} disabled={conn !== "open"}>
         Start scan <Key k="Space" />
       </button>
-      <p className="hint shortcuts">
+      <p className="hint" style={{ marginTop: "auto", fontSize: "0.8em" }}>
+        The palm side is estimated automatically. Optional: prop the arm on two books to scan it for real.
+      </p>
+      <p className="hint shortcuts" style={{ marginTop: 0 }}>
         <Key k="D" /> live / recorded &nbsp; <Key k="X" /> canned replay &nbsp; <Key k="1" />–<Key k="9" /> steps
       </p>
     </>

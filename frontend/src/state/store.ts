@@ -68,6 +68,8 @@ export interface AppState {
   cameraPreset: number;
   rescanView: "old" | "new";
   scanPart: "top" | "bottom" | "total";
+  designBusy: "idle" | "draft" | "final";
+  designUpdatedAt: number; // ms timestamp of the last splint update shown
   morphT: number;
   comfortAfter: boolean;
   placing: string | null; // sticker design waiting for a click on the splint
@@ -128,6 +130,8 @@ const initial = () => ({
   toasts: [],
   rescanView: "old" as "old" | "new",
   scanPart: "total" as "top" | "bottom" | "total",
+  designBusy: "idle" as "idle" | "draft" | "final",
+  designUpdatedAt: 0,
   morphT: 1,
   comfortAfter: true,
   placing: null as string | null,

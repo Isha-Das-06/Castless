@@ -1,6 +1,7 @@
 import { session } from "../app/session";
 import type { DesignParams } from "../net/protocol";
 import { useStore } from "../state/store";
+import { DesignStatus } from "./DesignStatus";
 
 interface SliderDef {
   label: string;
@@ -47,6 +48,7 @@ export function SliderPanel({ defs = SLIDERS, title = "Parameters" }: { defs?: S
   return (
     <div className="card" style={{ display: "grid", gap: "0.7em" }}>
       <div className="label">{title}</div>
+      <DesignStatus />
       {defs.map((d) => {
         const v = d.get(params);
         return (
