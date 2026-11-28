@@ -12,8 +12,19 @@ export function ReadyStep() {
   const fromPhone = !!recording && !recording.startsWith("demo/");
   return (
     <>
-      <h2>Rest your forearm on the table</h2>
-      <p className="lede">Palm down, fingers relaxed. The phone sweeps slowly from the elbow to the knuckles.</p>
+      <div className="label" style={{ color: "var(--vermilion)" }}>Castless</div>
+      <h2 className="opener">One phone video in.<br />A custom splint out.</h2>
+      <p className="lede">
+        No plaster, no casting room. The video on the left becomes a breathable, 3D-printable wrist splint shaped to
+        this arm, and when the swelling changes, a rescan refits it.
+      </p>
+      <ol className="flow" aria-label="What happens">
+        <li>Scan</li>
+        <li>Splint</li>
+        <li>Fit</li>
+        <li>Rescan</li>
+        <li>Print</li>
+      </ol>
       <div className="card">
         <div className="label">System</div>
         <dl className="kv" style={{ marginTop: "0.5em" }}>

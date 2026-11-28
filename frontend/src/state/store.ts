@@ -134,7 +134,7 @@ const initial = () => ({
   toasts: [],
   rescanView: "old" as "old" | "new",
   scanPart: "total" as "top" | "bottom" | "total",
-  videoView: false,
+  videoView: true, // side by side by default: the real video next to the 3D
   videoScan: "B" as "A" | "B",
   designBusy: "idle" as "idle" | "draft" | "final",
   designUpdatedAt: 0,
@@ -194,6 +194,9 @@ export const useStore = create<AppState>()((set, get) => ({
         else ticker.Scan = msg.state === "streaming" ? "active" : msg.state === "error" ? "fail" : "done";
         // a new rescan replaces the last comparison (and its splint view)
         const freshB = msg.label === "B" && !prev && msg.state === "streaming";
+        // a new first scan: the last rescan compared against the old one, so it no longer applies
+        // (its splint and arm are in the old scan's frame and would float off the new arm)
+        const freshA = msg.label === "A" && !!s.scanA && s.scanA !== msg.scan_id;
         if (msg.state === "streaming" && !prev && msg.label === "A") {
           for (const k of ["Fuse", "Landmarks", "Shell", "Check"] as TickerStage[]) ticker[k] = "idle";
         }
@@ -203,6 +206,7 @@ export const useStore = create<AppState>()((set, get) => ({
           ticker,
           ...(msg.label === "A" ? { scanA: msg.scan_id } : { scanB: msg.scan_id }),
           ...(freshB ? { compare: null, rescanView: "old" as const } : {}),
+          ...(freshA ? { compare: null, scanB: null, rescanView: "old" as const } : {}),
         });
         return;
       }

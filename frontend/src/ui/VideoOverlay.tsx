@@ -34,6 +34,8 @@ export function VideoOverlay(props: {
   sources?: VideoSource[];
   source?: string;
   onSource?: (id: string) => void;
+  /** the recording as uploaded, before any scan: just the video, nothing drawn on it */
+  raw?: boolean;
 }) {
   const { scanId, skinUrl, splintToScan } = props;
   const meshUrl = props.splintUrl;
@@ -60,7 +62,7 @@ export function VideoOverlay(props: {
     let live = true;
     setInfo(null);
     setErr(null);
-    fetch(session.url(`/api/scans/${scanId}/video`) ?? "")
+    fetch(session.url(`/api/scans/${scanId}/video${props.raw ? "?raw=1" : ""}`) ?? "")
       .then(async (r) => (r.ok ? r.json() : Promise.reject(new Error((await r.json()).detail ?? r.statusText))))
       .then((j: VideoInfo) => {
         if (!live) return;
@@ -77,7 +79,8 @@ export function VideoOverlay(props: {
     return () => {
       live = false;
     };
-  }, [scanId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scanId, props.raw]);
 
   // three.js scene (own renderer: the main engine keeps the right-hand view)
   useEffect(() => {
@@ -250,9 +253,11 @@ export function VideoOverlay(props: {
           }}
           aria-label="Frame"
         />
-        <button className={`tab ${showSplint ? "on" : ""}`} onClick={() => setShowSplint((s) => !s)}>
-          Splint
-        </button>
+        {meshUrl && (
+          <button className={`tab ${showSplint ? "on" : ""}`} onClick={() => setShowSplint((s) => !s)}>
+            Splint
+          </button>
+        )}
         {props.sources?.map((s) => (
           <button key={s.id} className={`tab ${props.source === s.id ? "on" : ""}`} onClick={() => props.onSource?.(s.id)}>
             {s.label}

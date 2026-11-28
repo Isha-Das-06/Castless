@@ -32,6 +32,12 @@ const UNDER_STEPS = new Set<StepId>(["ready", "splint", "fit", "design"]);
 const PRINT_STEPS = new Set<StepId>(["splint", "fit", "design"]);
 const VIDEO_STEPS = new Set<StepId>(["splint", "fit", "design", "outputs", "rescan"]);
 
+/** The scan id of an uploaded phone recording ("session/scan"), or null for canned demo data. */
+function recId(name: string | null | undefined): string | null {
+  if (!name || name.startsWith("demo/")) return null;
+  return name.split("/")[1] ?? null;
+}
+
 /** Inverse of a row-major rigid 4x4. */
 function invRigid(T: number[]): number[] {
   const m = new THREE.Matrix4().set(...(T as [number, number, number, number, number, number, number, number,
@@ -54,7 +60,15 @@ export function Viewport() {
   const videoView = useStore((s) => s.videoView);
   const canVideo = useStore((s) => s.transport === "ws" && !!s.scanA && s.scans[s.scanA]?.state === "ready" && !!s.design
     && (s.step !== "rescan" || (!!s.compare && !!s.scanB && s.scans[s.scanB]?.state === "ready")));
-  const split = videoView && canVideo && VIDEO_STEPS.has(step);
+  // Ready, and Rescan before its result: the raw phone video as uploaded, next to the 3D
+  const rawId = useStore((s) => {
+    if (s.transport !== "ws") return null;
+    if (s.step === "ready") return recId(s.recording);
+    if (s.step === "rescan" && !s.compare) return recId(s.rescanRecording);
+    return null;
+  });
+  const rawSplit = videoView && !!rawId;
+  const split = rawSplit || (videoView && canVideo && VIDEO_STEPS.has(step));
   const scanA = useStore((s) => s.scanA);
   const scanB = useStore((s) => s.scanB);
   const skinA = useStore((s) => (s.scanA ? s.scans[s.scanA]?.skinUrl : null));
@@ -111,6 +125,8 @@ export function Viewport() {
       const s = useStore.getState();
       const scanId = s.step === "rescan" || s.step === "timeline" ? (s.scanB ?? s.scanA) : (s.scanA ?? s.scanB);
       const scan = scanId ? s.scans[scanId] : null;
+      // Ready with nothing scanned yet: turn the arm from the uploaded recording (processed on upload)
+      const openerId = s.step === "ready" && s.transport === "ws" && !scan?.skinUrl ? recId(s.recording) : null;
       const vis = { ...VIS[s.step] };
       const rescanHeat = s.step === "rescan" && !!s.compare;
       if (rescanHeat) {
@@ -146,7 +162,7 @@ export function Viewport() {
         lastUnder = underUrl;
         void engine.loadUnder(underUrl);
       }
-      engine.setVisible({ points: vis.points, arm: vis.arm && !!scan?.skinUrl, splint: vis.splint, old: vis.old,
+      engine.setVisible({ points: vis.points, arm: vis.arm && (!!scan?.skinUrl || !!openerId), splint: vis.splint, old: vis.old,
         timeline: vis.timeline && hasMorph, unroll: vis.unroll, under: !!underUrl });
       const morphUrl = session.url(s.timeline?.morph_url);
       if (morphUrl && morphUrl !== lastMorph) {
@@ -171,6 +187,8 @@ export function Viewport() {
         ? partsUrl
         : rescanHeat
         ? session.url(s.compare!.heat_url)
+        : openerId
+        ? session.url(`/api/scans/${openerId}/skin.cmesh`)
         : (() => {
             const u = session.url(scan?.skinUrl);
             return u ? `${u}${u.includes("?") ? "" : "?attrs=coverage,pressure"}` : null;
@@ -256,7 +274,17 @@ export function Viewport() {
   return (
     <div className="viewport" aria-label="3D view" style={{ cursor: step === "design" && useStore.getState().placing ? "crosshair" : undefined }}>
       <div className={`engine-host ${split ? "right" : ""}`} ref={host} />
-      {split && (
+      {rawSplit && (
+        <VideoOverlay
+          key={`raw-${rawId}`}
+          scanId={rawId}
+          skinUrl={null}
+          splintUrl={null}
+          raw
+          label={step === "ready" ? "Your phone video · as uploaded" : "Your rescan video · as uploaded"}
+        />
+      )}
+      {split && !rawSplit && (
         <VideoOverlay
           key={v.scanId ?? "none"}
           scanId={v.scanId}
@@ -272,12 +300,12 @@ export function Viewport() {
       <div className="hud" aria-hidden style={split ? { left: "calc(50% + 0.9em)" } : undefined}>
         <span>ArmFrame · mm</span>
       </div>
-      {canVideo && VIDEO_STEPS.has(step) && (
+      {((canVideo && VIDEO_STEPS.has(step)) || !!rawId) && (
         <button
           className={`action secondary view-toggle ${split ? "on" : ""}`}
           onClick={() => useStore.setState({ videoView: !videoView })}
         >
-          {split ? "3D only" : "Show on my video"} <span className="kbd">V</span>
+          {split ? "3D only" : rawId ? "Show my video" : "Show on my video"} <span className="kbd">V</span>
         </button>
       )}
       {step === "fit" && probe && probe.value != null && (

@@ -75,16 +75,19 @@ def router(state) -> APIRouter:
                         media_type="application/octet-stream")
 
     @r.get("/scans/{scan_id}/video")
-    def video(scan_id: str, max_frames: int = Query(240, ge=10, le=600)):
+    def video(scan_id: str, max_frames: int = Query(240, ge=10, le=600), raw: bool = Query(False)):
         """The recording's colour frames with each frame's camera pose in ArmFrame (mm), so the
-        splint can be drawn onto the real video. Camera axes are ARKit's: x right, y up, z back."""
+        splint can be drawn onto the real video. Camera axes are ARKit's: x right, y up, z back.
+        ``raw``: the recording as uploaded, before any scan (poses stay in the world frame)."""
         from castless.core.scanio import ScanReader, frames_root
 
         folder = folder_or_404(scan_id)
-        try:
-            ctx = state.context(scan_id)
-        except Exception as e:  # noqa: BLE001
-            raise HTTPException(409, f"scan not processed: {e}")
+        ctx = None
+        if not raw:
+            try:
+                ctx = state.context(scan_id)
+            except Exception as e:  # noqa: BLE001
+                raise HTTPException(409, f"scan not processed: {e}")
         reader = ScanReader(folder)
         rgb_dir = frames_root(folder) / "frames/rgb"
         have = [i for i in range(len(reader)) if (rgb_dir / f"{i:06d}.jpg").exists()]
@@ -92,7 +95,7 @@ def router(state) -> APIRouter:
             raise HTTPException(404, "this recording has no colour video")
         step = max(1, int(np.ceil(len(have) / max_frames)))
         pick = have[::step]
-        T_arm_world = np.linalg.inv(np.asarray(ctx.T_world_arm, float))  # world mm -> arm mm
+        T_arm_world = np.eye(4) if ctx is None else np.linalg.inv(np.asarray(ctx.T_world_arm, float))  # world mm -> arm mm
         frames = []
         for i in pick:
             T = np.array(reader.T_wc[i], float)
