@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import * as THREE from "three";
 
@@ -30,7 +30,14 @@ export let engineRef: Engine | null = null;
 
 const UNDER_STEPS = new Set<StepId>(["ready", "splint", "fit", "design"]);
 const PRINT_STEPS = new Set<StepId>(["splint", "fit", "design"]);
-const VIDEO_STEPS = new Set<StepId>(["splint", "fit", "design", "outputs"]);
+const VIDEO_STEPS = new Set<StepId>(["splint", "fit", "design", "outputs", "rescan"]);
+
+/** Inverse of a row-major rigid 4x4. */
+function invRigid(T: number[]): number[] {
+  const m = new THREE.Matrix4().set(...(T as [number, number, number, number, number, number, number, number,
+    number, number, number, number, number, number, number, number])).invert();
+  return m.transpose().toArray(); // Matrix4 stores column-major: transpose to read it back row-major
+}
 
 /** Where the camera looks from for each part of the arm (ArmFrame: +y up, +z to the elbow). */
 const PART_VIEW: Record<"top" | "bottom" | "total", [number, number, number]> = {
@@ -45,8 +52,33 @@ export function Viewport() {
   const [probe, setProbe] = useState<Probe | null>(null);
   const step = useStore((s) => s.step);
   const videoView = useStore((s) => s.videoView);
-  const canVideo = useStore((s) => s.transport === "ws" && !!s.scanA && s.scans[s.scanA]?.state === "ready" && !!s.design);
+  const canVideo = useStore((s) => s.transport === "ws" && !!s.scanA && s.scans[s.scanA]?.state === "ready" && !!s.design
+    && (s.step !== "rescan" || (!!s.compare && !!s.scanB && s.scans[s.scanB]?.state === "ready")));
   const split = videoView && canVideo && VIDEO_STEPS.has(step);
+  const scanA = useStore((s) => s.scanA);
+  const scanB = useStore((s) => s.scanB);
+  const skinA = useStore((s) => (s.scanA ? s.scans[s.scanA]?.skinUrl : null));
+  const skinB = useStore((s) => (s.scanB ? s.scans[s.scanB]?.skinUrl : null));
+  const designUrl = useStore((s) => s.design?.mesh_url);
+  const compare = useStore((s) => s.compare);
+  const rescanView = useStore((s) => s.rescanView);
+  const videoScanSel = useStore((s) => s.videoScan);
+  const v = useMemo(() => {
+    if (step !== "rescan" || !compare || !scanB) {
+      return { scanId: scanA, skin: skinA, splint: designUrl, T: null as number[] | null,
+        label: undefined as string | undefined };
+    }
+    const oldInRef = compare.oldsplint_fit_url; // the old splint, in the first scan's frame
+    if (videoScanSel === "A") {
+      return { scanId: scanA, skin: skinA, splint: oldInRef, T: null, label: "First scan · the splint as made" };
+    }
+    // the rescan: the old splint moved onto the new arm, or the splint regenerated for it
+    const regen = rescanView === "new" && !!designUrl?.includes(scanB);
+    return { scanId: scanB, skin: skinB, splint: regen ? designUrl : oldInRef,
+      T: regen ? null : invRigid(compare.T_new_to_ref.flat() as number[]),
+      label: regen ? "Rescan · the regenerated splint" : "Rescan · the old splint (red = now too tight)" };
+  }, [step, compare, scanA, scanB, skinA, skinB, designUrl, rescanView, videoScanSel]);
+  const videoScan = useStore((s) => s.videoScan);
 
   useEffect(() => {
     if (!host.current) return;
@@ -95,6 +127,14 @@ export function Viewport() {
       const partsUrl = partsView && s.transport === "ws" ? session.url(scan!.skinUrl!.replace(/skin\.cmesh.*$/, `parts.cmesh?part=${s.scanPart}`)) : null;
       const hasMorph = !!s.timeline?.morph_url;
       if (s.step === "timeline" && !hasMorph) vis.arm = true;
+      // while the rescan streams, show its live dots (as the Scan step does), not an empty view
+      const b = s.scanB ? s.scans[s.scanB] : null;
+      if (s.step === "rescan" && !s.compare && b && b.state !== "ready" && b.state !== "error") {
+        vis.points = true;
+        vis.arm = false;
+        vis.old = false;
+        vis.splint = false;
+      }
       if (s.step === "outputs") {
         vis.splint = s.outputsView !== "unroll";
         vis.unroll = s.outputsView === "unroll";
@@ -204,7 +244,19 @@ export function Viewport() {
   return (
     <div className="viewport" aria-label="3D view" style={{ cursor: step === "design" && useStore.getState().placing ? "crosshair" : undefined }}>
       <div className={`engine-host ${split ? "right" : ""}`} ref={host} />
-      {split && <VideoOverlay />}
+      {split && (
+        <VideoOverlay
+          key={v.scanId ?? "none"}
+          scanId={v.scanId}
+          skinUrl={v.skin}
+          splintUrl={v.splint}
+          splintToScan={v.T}
+          label={v.label}
+          sources={step === "rescan" ? [{ id: "A", label: "First scan" }, { id: "B", label: "Rescan" }] : undefined}
+          source={videoScan}
+          onSource={(id) => useStore.setState({ videoScan: id as "A" | "B" })}
+        />
+      )}
       <div className="hud" aria-hidden style={split ? { left: "calc(50% + 0.9em)" } : undefined}>
         <span>ArmFrame · mm</span>
       </div>

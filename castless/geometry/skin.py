@@ -181,7 +181,8 @@ def keep_arm_core(m: trimesh.Trimesh, table: TablePlane, low_mm: float = 10.0, r
 
 
 def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float = 4.0,
-               smooth_iters: int = 12, table_band_mm: float = 12.0) -> trimesh.Trimesh:
+               smooth_iters: int = 12, table_band_mm: float = 12.0, drifted: bool = False,
+               leftover_mm2: float = 12000.0) -> trimesh.Trimesh:
     if mesh.is_empty:
         return mesh
     m = mesh.copy()
@@ -195,11 +196,14 @@ def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float 
         # (the forearm's surface is higher and curved): drop them too.
         hf = ((m.triangles_center / 1000.0) @ table.n + table.d) * 1000.0
         flat = (m.face_normals @ table.n > 0.97) & (hf < table_band_mm)
-        table_pts = m.triangles_center[flat].copy()  # where the (drifting) table actually is
-        if flat.any():
-            m.update_faces(~flat)
-            m.remove_unreferenced_vertices()
-        keep_arm_core(m, table, table_pts=table_pts)
+        # Only a real leftover tabletop (a big flat patch) needs the aggressive clean-up; fingers resting
+        # on the table are flat and low too, but small (the first real scan lost them otherwise).
+        if drifted or float(m.area_faces[flat].sum()) > leftover_mm2:
+            table_pts = m.triangles_center[flat].copy()  # where the (drifting) table actually is
+            if flat.any():
+                m.update_faces(~flat)
+                m.remove_unreferenced_vertices()
+            keep_arm_core(m, table, table_pts=table_pts)
     parts = m.split(only_watertight=False)
     if len(parts) > 1:
         m = max(parts, key=lambda p: p.area)
@@ -236,9 +240,12 @@ def build_skin(scan_folder: Path, fusion: Fusion | None = None, on_frame=None, s
         fusion = fuse_source(src, on_frame=on_frame)
     raw = fusion.extract_mesh_mm()
     table = level_table(raw, fusion.table) if not raw.is_empty else None
+    # The tilted-table case (a drifting recording) leaves tabletop in the mesh: only then use the
+    # aggressive clean-up, which also trims low flat parts like fingers resting on the table.
+    drifted = False  # decided in clean_skin from what is actually left of the table
     if table is None:
         table = refine_table(raw, fusion.table) if fusion.table is not None and not raw.is_empty else fusion.table
-    skin = clean_skin(raw, table)
+    skin = clean_skin(raw, table, drifted=drifted)
     if save:
         save_skin(scan_folder, skin, table)
         st = fusion.stats

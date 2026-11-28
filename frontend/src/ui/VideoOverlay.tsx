@@ -3,8 +3,8 @@ import * as THREE from "three";
 
 import { session } from "../app/session";
 import { fetchCmesh } from "../net/cmesh";
+import { createHeatmapMaterial } from "../scene/heatmapMaterial";
 import { geometryFromCmesh } from "../scene/meshes";
-import { useStore } from "../state/store";
 
 interface VideoInfo {
   wh: [number, number];
@@ -19,10 +19,25 @@ interface VideoInfo {
  * lens puts the splint where it will sit. The scanned skin is drawn depth-only (invisible), so the
  * arm hides the parts of the splint behind it.
  */
-export function VideoOverlay() {
-  const scanId = useStore((s) => s.scanA);
-  const meshUrl = useStore((s) => s.design?.mesh_url);
-  const skinUrl = useStore((s) => (s.scanA ? s.scans[s.scanA]?.skinUrl : null));
+export interface VideoSource {
+  id: string;
+  label: string;
+}
+
+export function VideoOverlay(props: {
+  scanId: string | null;
+  skinUrl: string | null | undefined;
+  splintUrl: string | null | undefined;
+  /** row-major 4x4 from the splint's frame to the video scan's ArmFrame (e.g. the old splint on a rescan) */
+  splintToScan?: number[] | null;
+  label?: string;
+  sources?: VideoSource[];
+  source?: string;
+  onSource?: (id: string) => void;
+}) {
+  const { scanId, skinUrl, splintToScan } = props;
+  const meshUrl = props.splintUrl;
+  const matKey = splintToScan ? splintToScan.map((v) => v.toFixed(4)).join(",") : "";
   const [info, setInfo] = useState<VideoInfo | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [frame, setFrame] = useState(0);
@@ -97,18 +112,33 @@ export function VideoOverlay() {
     fetchCmesh(url, ac.signal)
       .then((cm) => {
         t.splint.clear();
-        const m = new THREE.Mesh(
-          geometryFromCmesh(cm),
-          new THREE.MeshStandardMaterial({ color: "#EDE8DF", roughness: 0.55, side: THREE.DoubleSide }),
-        );
+        // the old splint on a rescan carries its clearance: colour it (red = now too tight)
+        const fit = "clearance_mm" in cm.attrs;
+        let mat: THREE.Material;
+        if (fit) {
+          const heat = createHeatmapMaterial({ color: "#EDE8DF", kind: "clearance" });
+          heat.uniforms.uHeat.value = 1;
+          mat = heat.material;
+        } else {
+          mat = new THREE.MeshStandardMaterial({ color: "#EDE8DF", roughness: 0.55, side: THREE.DoubleSide });
+        }
+        const m = new THREE.Mesh(geometryFromCmesh(cm, fit ? "clearance_mm" : undefined), mat);
         m.renderOrder = 2;
         t.splint.add(m);
+        t.splint.matrixAutoUpdate = false;
+        if (splintToScan && splintToScan.length === 16) {
+          t.splint.matrix.set(...(splintToScan as [number, number, number, number, number, number, number, number,
+            number, number, number, number, number, number, number, number]));
+        } else {
+          t.splint.matrix.identity();
+        }
+        t.splint.matrixWorldNeedsUpdate = true;
         draw();
       })
       .catch(() => undefined);
     return () => ac.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meshUrl]);
+  }, [meshUrl, matKey]);
 
   // the arm, depth only: hides the splint behind it without drawing anything
   useEffect(() => {
@@ -223,8 +253,13 @@ export function VideoOverlay() {
         <button className={`tab ${showSplint ? "on" : ""}`} onClick={() => setShowSplint((s) => !s)}>
           Splint
         </button>
+        {props.sources?.map((s) => (
+          <button key={s.id} className={`tab ${props.source === s.id ? "on" : ""}`} onClick={() => props.onSource?.(s.id)}>
+            {s.label}
+          </button>
+        ))}
       </div>
-      <div className="video-label">Your recording · splint drawn on your arm</div>
+      <div className="video-label">{props.label ?? "Your recording · splint drawn on your arm"}</div>
     </div>
   );
 }

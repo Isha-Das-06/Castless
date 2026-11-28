@@ -71,6 +71,7 @@ export interface AppState {
   rescanView: "old" | "new";
   scanPart: "top" | "bottom" | "total";
   videoView: boolean; // side by side: the recording with the splint on the arm, and the 3D splint
+  videoScan: "A" | "B"; // on Rescan: which recording plays
   designBusy: "idle" | "draft" | "final";
   designUpdatedAt: number; // ms timestamp of the last splint update shown
   morphT: number;
@@ -134,6 +135,7 @@ const initial = () => ({
   rescanView: "old" as "old" | "new",
   scanPart: "total" as "top" | "bottom" | "total",
   videoView: false,
+  videoScan: "B" as "A" | "B",
   designBusy: "idle" as "idle" | "draft" | "final",
   designUpdatedAt: 0,
   morphT: 1,
