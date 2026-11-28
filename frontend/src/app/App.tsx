@@ -12,6 +12,7 @@ import { ScanStep } from "../steps/ScanStep";
 import { SplintStep } from "../steps/SplintStep";
 import { ModeBar } from "../ui/ModeBar";
 import { HandCursor } from "../hands/HandCursor";
+import { StickerDecals } from "../scene/StickerDecals";
 import { PipelineTicker } from "../ui/PipelineTicker";
 import { installKeyboard } from "./keyboard";
 import { session } from "./session";
@@ -54,6 +55,7 @@ export function App() {
       </aside>
       <PipelineTicker />
       <HandCursor />
+      <StickerDecals />
     </div>
   );
 }
