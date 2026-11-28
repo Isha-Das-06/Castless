@@ -24,11 +24,11 @@ export function ModeBar() {
   const recorded = transport === "replay" || mode === "replay";
   return (
     <header className="modebar">
-      <span className="brand">
+      <a className="brand" href="/landing/" title="About Castless" style={{ color: "inherit", textDecoration: "none" }}>
         <Mark />
         Castless
         <small>Splint workstation</small>
-      </span>
+      </a>
       <nav className="tabs" aria-label="Workflow steps">
         {STEPS.map((s) => (
           <button

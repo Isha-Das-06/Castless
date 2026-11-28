@@ -31,6 +31,7 @@ header.dark{color:#fff}
 .box{display:flex;border:1px solid currentColor;border-radius:6px;overflow:hidden}
 .box button,.box a{font:500 12px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;background:none;border:0;color:inherit;padding:0 14px;height:40px;min-width:44px;display:grid;place-items:center;cursor:pointer;text-decoration:none}
 .box>*+*{border-left:1px solid currentColor}
+.box [hidden],.btn[hidden]{display:none}
 .box button:hover,.box a:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
 .box button:focus-visible,.box a:focus-visible,.btn:focus-visible{outline:2px solid var(--v);outline-offset:2px}
 .box svg{width:18px;height:18px}
@@ -140,6 +141,7 @@ footer{background:var(--paper)}
   </a>
   <div class="box">
     <button id="spin" type="button" aria-label="Pause the turning arm" title="Pause / play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="spinIco" d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button>
+    <a href="/" id="openApp" hidden>Open the app</a>
     <a href="https://claude.ai/artifact/KvrP7vDiX2r52hvnVNAkEs">See the pitch</a>
     <button id="menuBtn" type="button" aria-label="Open the menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 12h16M4 16h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
   </div>
@@ -226,6 +228,7 @@ footer{background:var(--paper)}
         </article>
       </div>
       <div class="cta">
+        <a class="btn" href="/" id="openApp2" hidden>Open the app <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></a>
         <a class="btn" href="https://claude.ai/artifact/KvrP7vDiX2r52hvnVNAkEs">See the pitch <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></a>
         <a class="btn" href="#engine">Watch the demo <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></a>
         <a class="btn" href="#top">Back to the arm <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg></a>
@@ -287,6 +290,11 @@ const TOOLS = ["Open3D", "three.js", "FastAPI", "MediaPipe", "trimesh", "Stray S
 const marq = TOOLS.concat(TOOLS).map((t) => `<span>${t}</span>`).join("");
 document.getElementById("marq").innerHTML = marq;
 document.getElementById("marq2").innerHTML = marq;
+
+// served by the app itself (localhost:8000/landing): offer the way into the workstation
+if (location.pathname.startsWith("/landing")) {
+  for (const id of ["openApp", "openApp2"]) document.getElementById(id).hidden = false;
+}
 
 // the play button starts the video and gets out of the way
 const vid = document.getElementById("demo");

@@ -64,6 +64,9 @@ def create_app(stub: bool = False, data_root: Path | None = None, mode: str = "r
         return FileResponse(page, media_type="text/html")
 
     if config.FRONTEND_DIST.exists():
+        landing = config.REPO_ROOT / "landing"
+        if landing.is_dir():  # the landing page, with a way into the workstation
+            app.mount("/landing", StaticFiles(directory=landing, html=True), name="landing")
         app.mount("/", StaticFiles(directory=config.FRONTEND_DIST, html=True), name="frontend")
     return app
 
