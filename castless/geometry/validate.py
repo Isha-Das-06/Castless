@@ -96,6 +96,7 @@ def validate(mesh: trimesh.Trimesh, thickness_mm: float, islands_removed: int = 
     # knife edges where a cut (thumb capsule, vents) meets the wall obliquely give a few short rays;
     # the 5th percentile is the wall, thin_area_pct reports how much is thin
     min_wall = float(np.percentile(walls, 5)) if len(walls) else 0.0
+    median_wall = float(np.median(walls)) if len(walls) else 0.0
     thin = float((walls < 0.8 * thickness_mm).mean() * 100) if len(walls) else 100.0
     down = m.face_normals[:, 1] < -np.cos(np.radians(45))  # printed dorsal side up, -y is down
     overhang = float(m.area_faces[down].sum() / 100.0)
@@ -109,6 +110,6 @@ def validate(mesh: trimesh.Trimesh, thickness_mm: float, islands_removed: int = 
     ]
     ok = all(c.pass_ for c in checks)
     rep = ValidationReport(watertight=watertight, manifold=manifold, islands_removed=islands_removed,
-                           min_wall_mm=round(min_wall, 3), thin_area_pct=round(thin, 2),
+                           min_wall_mm=round(min_wall, 3), median_wall_mm=round(median_wall, 3), thin_area_pct=round(thin, 2),
                            overhang_cm2=round(overhang, 2), repaired=repaired, **{"pass": ok}, checks=checks)
     return m, rep

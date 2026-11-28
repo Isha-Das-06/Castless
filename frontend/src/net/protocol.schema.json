@@ -2266,6 +2266,10 @@
         "min_wall_mm": {
           "type": "number"
         },
+        "median_wall_mm": {
+          "default": 0.0,
+          "type": "number"
+        },
         "thin_area_pct": {
           "default": 0.0,
           "type": "number"

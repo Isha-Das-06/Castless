@@ -530,8 +530,8 @@ class State:
     def _run_preview(self, cmd: T.DesignPreviewCmd) -> None:
         from castless.pipeline import finalize_design, preview_design
 
-        if cmd.req_id < self.latest_req and cmd.quality == "draft":
-            return  # a newer request is queued or done
+        # No req_id comparison here: the worker already keeps only the newest pending request, and
+        # req_ids restart at 1 whenever a page reloads, so "lower id" does not mean "older".
         try:
             ctx = self.context(cmd.scan_id)
             params = cmd.params

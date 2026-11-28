@@ -112,6 +112,12 @@ def test_full_replay_scan_to_design(server):
         assert c.get(fin["glb_url"]).content[:4] == b"glTF"
         assert c.get(f"/api/designs/{did}/print_estimate").json()["estimated"] is True
 
+        # a reloaded page numbers its requests from 1 again: its drafts must still be answered
+        ws.send_text(json.dumps(T.dump(T.DesignPreviewCmd(req_id=1, scan_id=scan_id,
+                                                          params=T.DesignParams(thickness_mm=3.5)))))
+        texts, _ = recv_until(ws, lambda d: d["type"] == "design.ready" and d["req_id"] == 1)
+        assert texts[-1]["validation"]["median_wall_mm"] > 3.0
+
     # REST views of the same session
     sid = state.session.id
     s = c.get(f"/api/sessions/{sid}").json()

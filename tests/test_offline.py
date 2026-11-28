@@ -26,7 +26,7 @@ def test_offline_assets_are_bundled():
     wasm = list((DIST / "mediapipe/wasm").glob("*.wasm"))
     assert wasm and all(w.stat().st_size > 100_000 for w in wasm)
     fonts = list((DIST / "assets").glob("*.woff2"))
-    assert any("atkinson" in f.name for f in fonts) and any("fredoka" in f.name for f in fonts)
+    assert any("ibm-plex-sans" in f.name for f in fonts) and any("ibm-plex-mono" in f.name for f in fonts)
     assert (DIST / "ar.html").exists()
 
 

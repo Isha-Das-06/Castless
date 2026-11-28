@@ -216,6 +216,7 @@ export interface ValidationReport {
   manifold: boolean;
   islands_removed?: number;
   min_wall_mm: number;
+  median_wall_mm?: number;
   thin_area_pct?: number;
   overhang_cm2?: number;
   repaired?: string[];

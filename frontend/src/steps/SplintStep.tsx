@@ -10,13 +10,25 @@ const CHECK_LABELS: Record<string, string> = {
   thin_area_pct: "No thin areas",
 };
 
+/** The measured number behind each check, so it visibly follows the sliders. */
+function detail(name: string, value: number | null | undefined, median?: number | null): string {
+  if (value == null) return "";
+  if (name === "min_wall_mm") {
+    return median ? ` ${median.toFixed(1)} mm · thinnest ${value.toFixed(1)} mm` : ` thinnest ${value.toFixed(1)} mm`;
+  }
+  if (name === "thin_area_pct") return ` ${value.toFixed(1)} % below 80 % of the wall`;
+  return "";
+}
+
 export function SplintStep() {
   const design = useStore((s) => s.design);
+  const params = useStore((s) => s.params);
   const v = design?.validation;
+  const gap = params.gap_mm ?? 1;
   return (
     <>
       <h2>Splint</h2>
-      <p className="lede">Dorsal 200° shell, 1 mm off the skin, trimmed at the knuckles with a thumb cut-out.</p>
+      <p className="lede">Dorsal 200° shell, {gap.toFixed(1)} mm off the skin, trimmed at the knuckles with a thumb cut-out.</p>
       <SliderPanel />
       <div className="card">
         <div className="label">Print check {design ? (design.quality === "final" ? "· final" : "· preview") : ""}</div>
@@ -26,7 +38,7 @@ export function SplintStep() {
               <li key={c.name} className={c.pass ? "" : "fail"}>
                 <span>
                   {CHECK_LABELS[c.name] ?? c.name}
-                  {c.name === "min_wall_mm" && c.value != null ? <span className="hint"> {c.value.toFixed(1)} mm</span> : null}
+                  <span className="hint">{detail(c.name, c.value, v.median_wall_mm)}</span>
                 </span>
               </li>
             ))}

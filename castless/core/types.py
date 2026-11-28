@@ -162,6 +162,7 @@ class ValidationReport(_Model):
     manifold: bool
     islands_removed: int = 0
     min_wall_mm: float
+    median_wall_mm: float = 0.0  # the typical wall; min_wall_mm is its thinnest 5 % (cut edges, struts)
     thin_area_pct: float = 0.0
     overhang_cm2: float = 0.0
     repaired: list[str] = Field(default_factory=list)
