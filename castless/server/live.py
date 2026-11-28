@@ -432,7 +432,9 @@ class State:
         from castless.geometry.timeline import build_timeline
 
         sess = self.ensure_session()
-        real = []
+        # One point per recording (a visit), not per press of Scan: replaying the same video again
+        # keeps only its newest scan. Its time is when the video was recorded, not when it replayed.
+        by_source: dict[str, tuple[str, str, str, float]] = {}
         for meta_p in sorted((session_dir(sess.id, self.root) / "scans").glob("*/meta.json")):
             folder = meta_p.parent
             if not (folder / "derived/landmarks.json").exists():
@@ -448,7 +450,22 @@ class State:
             else:
                 vol = slab_volume_ml(ctx.skin_arm, ctx.table_y)
                 vol_p.write_text(json.dumps({"ml": vol}))
-            real.append((folder.name, meta.get("display_time") or meta["created_utc"], float(vol)))
+            src, t = str(folder), meta.get("display_time") or meta["created_utc"]
+            link = folder / "link.json"
+            if link.exists():
+                try:
+                    src = json.loads(link.read_text())["frames_from"]
+                    t = meta.get("display_time") or json.loads((Path(src) / "meta.json").read_text())["created_utc"]
+                except (OSError, ValueError, KeyError):
+                    pass
+            prev = by_source.get(src)
+            if prev is None or meta["created_utc"] > prev[2]:
+                by_source[src] = (folder.name, t, meta["created_utc"], float(vol))
+        real = [(sid_, t, v) for sid_, t, _, v in by_source.values()]
+        # a scan that missed the arm (a few mL) is a failed scan, not a measurement
+        if len(real) >= 2:
+            med = float(np.median([v for *_, v in real]))
+            real = [r for r in real if r[2] >= 0.4 * med]
         tl = build_timeline(real)
         morph = None
         comps = sorted((session_dir(sess.id, self.root) / "compares").glob("*/morph.cmesh"))
@@ -655,6 +672,11 @@ class State:
             if regen in ready:  # the splint was only in memory: build it again from the saved sliders
                 self.submit_preview(T.DesignPreviewCmd(req_id=0, scan_id=regen, quality="draft",
                                                        params=self.last_params.get(regen, T.DesignParams())))
+            if ("timeline", "") in latest:  # rebuilt, so it follows the current timeline rules
+                try:
+                    self.hub.send(self.timeline_msg())
+                except Exception:  # noqa: BLE001
+                    log.exception("could not rebuild the timeline")
             log.info("restored session %s (%d scans)", sdir.name, len(ready))
             return True
         return False

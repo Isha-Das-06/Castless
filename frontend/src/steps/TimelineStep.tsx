@@ -38,7 +38,7 @@ function VolumeChart({ points, rate }: { points: TimelinePoint[]; rate: number }
         day 0
       </text>
       <text x={W - P.r} y={H - 8} fill="var(--muted)" fontSize={20} textAnchor="end">
-        mL
+        day {last}
       </text>
       {lastReal && (
         <line
@@ -82,7 +82,7 @@ export function TimelineStep() {
     <>
       <h2>Timeline</h2>
       <div className="card">
-        <div className="label">Forearm volume</div>
+        <div className="label">Forearm volume (mL)</div>
         <VolumeChart points={tl.points} rate={tl.trend.ml_per_day} />
         {anySim && <div className="hint">Hollow points are simulated, not measured.</div>}
       </div>

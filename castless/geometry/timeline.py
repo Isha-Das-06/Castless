@@ -1,7 +1,7 @@
 """Volume history, trend and refit estimate; morph between two scans.
 
 Times come from each scan's ``display_time`` (PATCH /scans/{id}) or its creation time. Scans taken
-within the same hour (a demo, or synthetic data) are spaced one day apart and the trend is marked
+within the same day (a demo, or synthetic data) are spaced one day apart and the trend is marked
 ``assumed_daily``. With fewer than three real scans, the curve is extended with points labelled
 ``simulated`` (swelling resolving exponentially back towards the first scan), drawn dashed in the UI.
 """
@@ -35,7 +35,8 @@ def build_timeline(real: list[tuple[str, str, float]], threshold_pct: float = 5.
         return TimelineData([], 0.0, 0.0, None, False)
     t0 = _parse(real[0][1])
     days = np.array([(_parse(t) - t0).total_seconds() / 86400 for _, t, _ in real])
-    assumed = len(real) > 1 and days[-1] < 1 / 24
+    # all scans on one day (a demo, synthetic data): space them a day apart instead of dividing by minutes
+    assumed = len(real) > 1 and days[-1] < 1.0
     if assumed:
         days = np.arange(len(real), dtype=float)
     vols = np.array([v for _, _, v in real])
