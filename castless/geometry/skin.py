@@ -10,7 +10,34 @@ import trimesh
 from castless.capture.fusion import Fusion, TablePlane, fuse_source
 
 
-def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float = 2.0,
+def refine_table(mesh: trimesh.Trimesh, table: TablePlane, band_mm: float = 15.0, max_tilt_deg: float = 10.0,
+                 min_pts: int = 300) -> TablePlane:
+    """Re-fit the table from the fused surface itself: the flat, upward-facing patches around the arm.
+
+    The first estimate comes from a few raw depth frames, and real LiDAR leaves it a few millimetres
+    off and slightly tilted (a real iPhone scan: ~5 mm low, so the tabletop survived the cut and was
+    glued to the arm). The fused surface averages hundreds of frames, so fitting to it is far tighter.
+    """
+    V = np.asarray(mesh.vertices) / 1000.0
+    N = np.asarray(mesh.vertex_normals)
+    n, d = table.n.copy(), float(table.d)
+    for band in (band_mm, band_mm / 2, band_mm / 4):
+        h = (V @ n + d) * 1000.0
+        sel = (np.abs(h) < band) & (N @ n > 0.95)
+        if sel.sum() < min_pts:
+            break
+        P = V[sel]
+        c = P.mean(axis=0)
+        nn = np.linalg.svd(P - c, full_matrices=False)[2][2]
+        if nn @ n < 0:
+            nn = -nn
+        if nn @ table.n < np.cos(np.radians(max_tilt_deg)):
+            break  # drifting onto something else: keep the last good plane
+        n, d = nn, float(-nn @ c)
+    return TablePlane(n, d, table.inlier_frac)
+
+
+def clean_skin(mesh: trimesh.Trimesh, table: TablePlane | None, clear_mm: float = 4.0,
                smooth_iters: int = 5) -> trimesh.Trimesh:
     if mesh.is_empty:
         return mesh
@@ -52,7 +79,9 @@ def build_skin(scan_folder: Path, fusion: Fusion | None = None, on_frame=None, s
     if fusion is None:
         src = ReplaySource(scan_folder, speed=0, load_rgb=False)
         fusion = fuse_source(src, on_frame=on_frame)
-    skin = clean_skin(fusion.extract_mesh_mm(), fusion.table)
+    raw = fusion.extract_mesh_mm()
+    table = refine_table(raw, fusion.table) if fusion.table is not None and not raw.is_empty else fusion.table
+    skin = clean_skin(raw, table)
     if save:
-        save_skin(scan_folder, skin, fusion.table)
-    return skin, fusion.table, fusion
+        save_skin(scan_folder, skin, table)
+    return skin, table, fusion

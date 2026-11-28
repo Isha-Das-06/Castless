@@ -144,6 +144,40 @@ def test_nan_pose_is_rejected(synth_bare):
     assert fu.stats.rejected_jump == 1 and fu.stats.integrated == 0
 
 
+def test_frame_looking_past_the_arm_is_skipped(synth_bare):
+    """Real sweeps point away from the arm for a moment: depth all beyond range must not abort the scan."""
+    r = ScanReader(synth_bare)
+    fu = Fusion(r.K_depth, r.meta.depth_wh, table=TablePlane(np.array([0.0, 1.0, 0.0]), 0.0), integrate_every=1)
+    f = r.frame(5, False)
+    far = np.where(f.depth_mm > 0, 2500, 0).astype(np.uint16)  # everything 2.5 m away
+    assert fu.add_frame(Frame(f.i, f.t, f.T_wc, None, far, f.conf)) is False
+    assert fu.stats.rejected_empty == 1
+    g = r.frame(6, False)
+    assert fu.add_frame(Frame(g.i, g.t, g.T_wc, None, g.depth_mm, g.conf)) is True  # carries on
+
+
+def test_table_refit_removes_a_tabletop_the_first_guess_missed():
+    """Real LiDAR: the first table estimate was ~5 mm low and tilted, so the tabletop stuck to the arm."""
+    import trimesh
+
+    from castless.geometry.skin import clean_skin, refine_table
+
+    top = trimesh.creation.box([400, 2, 300])  # the real tabletop at y = 0 (mm), 2 mm thick
+    top.apply_translation([0, -1, 0])
+    top = trimesh.Trimesh(*trimesh.remesh.subdivide_to_size(top.vertices, top.faces, 8.0))  # scan-like density
+    arm = trimesh.creation.cylinder(radius=30, height=250, sections=48)  # lying along z on the table
+    arm.apply_translation([0, 30, 0])
+    scene = trimesh.util.concatenate([top, arm])
+    tilt = np.radians(3)
+    guess = TablePlane(np.array([np.sin(tilt), np.cos(tilt), 0.0]), 0.005)  # 5 mm low, 3 degrees off
+    fixed = refine_table(scene, guess)
+    assert fixed.n @ [0, 1, 0] > np.cos(np.radians(0.5)) and abs(fixed.d) < 0.0015
+    skin = clean_skin(scene, fixed, smooth_iters=0)
+    assert np.ptp(skin.vertices[:, 0]) < 70  # just the arm (60 mm), not the 400 mm tabletop
+    naive = clean_skin(scene, guess, smooth_iters=0)
+    assert np.ptp(naive.vertices[:, 0]) > 150  # what happened before the re-fit: tabletop glued on
+
+
 def test_no_table_means_no_sentinel_plane(synth_bare):
     """Without a findable table, fusion keeps table=None and processing refuses with E_LOW_COVERAGE."""
     r = ScanReader(synth_bare)

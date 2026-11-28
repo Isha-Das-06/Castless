@@ -42,7 +42,7 @@ class NoHandError(RuntimeError):
 # ------------------------------------------------------------------ detection
 
 
-def detect_mediapipe(reader: ScanReader, max_frames: int = 30) -> tuple[dict[str, np.ndarray], float, str | None]:
+def detect_mediapipe(reader: ScanReader, max_frames: int = 90) -> tuple[dict[str, np.ndarray], float, str | None]:
     """World-metre landmarks from MediaPipe + depth. Raises NoHandError."""
     if not MODEL_PATH.exists():
         raise NoHandError(f"missing {MODEL_PATH}")
@@ -58,8 +58,11 @@ def detect_mediapipe(reader: ScanReader, max_frames: int = 30) -> tuple[dict[str
     K_d = reader.K_depth
     with vision.HandLandmarker.create_from_options(opts) as det:
         for n_tried, i in enumerate(picks):
-            if n_tried >= 10 and not any(samples.values()):
-                break  # no hand in the first 10 sampled frames: give up early
+            # A real sweep starts at the elbow, so the hand often appears only a third of the way in
+            # (a real iPhone scan: first hand at ~18 % of the recording). Give up only if none of the
+            # first two thirds of the samples shows one.
+            if n_tried >= (2 * len(picks)) // 3 and not any(samples.values()):
+                break
             f = reader.frame(int(i))
             if f.rgb is None or f.depth_mm is None:
                 continue
@@ -242,6 +245,20 @@ def estimate_missing(lm_arm: dict[str, np.ndarray], prof: Profile, handedness: s
         c, t = out["thumb_cmc"], out["thumb_tip"]
         out.setdefault("thumb_mcp", c + 0.45 * (t - c))
         out.setdefault("thumb_ip", c + 0.75 * (t - c))
+    if "thumb_cmc" in out and "thumb_mcp" in out:
+        # Real scans often lose the thumb's far end (out of frame, tucked, or no depth there). Extend
+        # the metacarpal with typical bone ratios: proximal phalanx ~0.67, distal ~0.55 of it.
+        c, m = out["thumb_cmc"], out["thumb_mcp"]
+        d = m - c
+        out.setdefault("thumb_ip", m + 0.67 * d)
+        out.setdefault("thumb_tip", out["thumb_ip"] + 0.55 * d)
+    elif "thumb_cmc" in out:
+        # only the base: point the thumb distally and towards the radial side (ArmFrame: -z is distal)
+        c = out["thumb_cmc"]
+        d = np.array([rs * 0.45, 0.0, -0.9]) * 45.0
+        out.setdefault("thumb_mcp", c + d)
+        out.setdefault("thumb_ip", c + 1.67 * d)
+        out.setdefault("thumb_tip", c + 2.22 * d)
     mid = out.get("middle_mcp")
     if mid is not None:
         am = prof.at(mid[2], "a")

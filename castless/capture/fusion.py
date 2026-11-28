@@ -53,7 +53,7 @@ def backproject(depth_mm: np.ndarray, K: np.ndarray, T_wc_arkit: np.ndarray, mas
     return P @ T[:3, :3].T + T[:3, 3]
 
 
-def fit_table(points_m: np.ndarray, dist_m: float = 0.003, up=(0.0, 1.0, 0.0), min_dot: float = 0.97,
+def fit_table(points_m: np.ndarray, dist_m: float = 0.003, up=(0.0, 1.0, 0.0), min_dot: float = 0.985,
               tries: int = 4, max_below: float = 0.05) -> TablePlane | None:
     """RANSAC a near-horizontal plane (ARKit +y is gravity-up) with almost nothing below it.
 
@@ -62,6 +62,10 @@ def fit_table(points_m: np.ndarray, dist_m: float = 0.003, up=(0.0, 1.0, 0.0), m
 
     up = np.asarray(up, float)
     pts = points_m
+    try:  # RANSAC is random: seed it so the same scan always finds the same table
+        o3d.utility.random.seed(0)
+    except AttributeError:  # pragma: no cover  (older Open3D)
+        pass
     for _ in range(tries):
         if len(pts) < 500:
             return None
@@ -196,14 +200,20 @@ class Fusion:
             self.table = None
         depth = self.clean_depth(f)
         self.table = saved
-        if not depth.any():
+        # A real phone sweep has frames looking past the arm (everything beyond depth_max) or away
+        # from it: nothing to integrate. Open3D aborts on such a frame, so skip it instead.
+        if not ((depth > 0) & (depth <= self.depth_max * 1000.0)).any():
             self.stats.rejected_empty += 1
             return False
         img = o3d.t.geometry.Image(o3c.Tensor(np.ascontiguousarray(depth.astype(np.uint16))))
         extr = o3c.Tensor(np.linalg.inv(arkit_to_cv(f.T_wc)), o3c.Dtype.Float64)
-        coords = self.vbg.compute_unique_block_coordinates(img, self._intr, extr, 1000.0, self.depth_max,
-                                                           self.trunc_mult)
-        self.vbg.integrate(coords, img, self._intr, extr, 1000.0, self.depth_max, self.trunc_mult)
+        try:
+            coords = self.vbg.compute_unique_block_coordinates(img, self._intr, extr, 1000.0, self.depth_max,
+                                                               self.trunc_mult)
+            self.vbg.integrate(coords, img, self._intr, extr, 1000.0, self.depth_max, self.trunc_mult)
+        except RuntimeError:  # "No block is touched": the in-range pixels fell outside the volume
+            self.stats.rejected_empty += 1
+            return False
         self.counts.add(backproject(depth, self.K, f.T_wc, stride=2) * 1000.0)
         self.stats.integrated += 1
         return True
