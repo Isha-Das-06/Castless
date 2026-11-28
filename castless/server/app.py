@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -30,6 +31,11 @@ def create_app(stub: bool = False, data_root: Path | None = None, mode: str = "r
         from castless.server.live import State, build_live_router
 
         state = State(data_root, mode=mode)
+        if data_root is None:  # the real server (tests pass their own folder): pick up where it stopped
+            try:
+                state.restore_last_session()
+            except Exception:  # noqa: BLE001  (a bad old session must never stop the server)
+                logging.getLogger(__name__).exception("could not restore the last session")
         app.state.castless = state
         app.include_router(build_live_router(state))
 

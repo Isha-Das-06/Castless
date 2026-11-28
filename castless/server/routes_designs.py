@@ -34,8 +34,12 @@ def router(state) -> APIRouter:
         if not T.is_safe_id(key):
             raise HTTPException(400, "bad key")
         data = state.previews.get(key)
-        if data is None:
-            raise HTTPException(404, "preview expired")
+        if data is None:  # kept on disk by the session, so it survives a restart
+            hits = list(state.root.glob(f"*/previews/{key}.cmesh"))
+            if not hits:
+                raise HTTPException(404, "preview expired")
+            data = hits[0].read_bytes()
+            state.previews.put(key, data)
         return Response(data, media_type=MEDIA["cmesh"])
 
     @r.get("/designs/{did}")

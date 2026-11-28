@@ -583,6 +583,82 @@ class State:
             self.latest_req = max(self.latest_req, cmd.req_id)
         self.worker.submit(cmd)
 
+    def _persist_preview(self, sess_dir: Path, key: str, scan_id: str, params: T.DesignParams) -> None:
+        """Keep the splint and its sliders on disk, so a restarted server shows them again."""
+        try:
+            p = sess_dir / "previews" / f"{key}.cmesh"
+            data = self.previews.get(key)
+            if data is not None and not p.exists():
+                p.parent.mkdir(exist_ok=True)
+                p.write_bytes(data)
+            q = sess_dir / "params" / f"{scan_id}.json"
+            q.parent.mkdir(exist_ok=True)
+            q.write_text(params.model_dump_json())
+        except OSError:
+            log.exception("could not save the preview")
+
+    def restore_last_session(self) -> bool:
+        """After a restart, pick up the newest session with a finished first scan: its scans, splint,
+        rescan comparison and timeline come back on the page without scanning again."""
+        for sdir in sorted(self.root.glob("s_*"), reverse=True):
+            log_p = sdir / "ws_log.jsonl"
+            if not log_p.exists() or not (sdir / "session.json").exists():
+                continue
+            msgs = []
+            for line in log_p.read_text(encoding="utf-8").splitlines():
+                try:
+                    msgs.append(json.loads(line)["msg"])
+                except (ValueError, KeyError, TypeError):
+                    continue
+            ready: dict[str, str] = {}
+            for d in msgs:
+                if d.get("type") == "scan.status" and d.get("state") == "ready" and T.is_safe_id(d.get("scan_id", "")):
+                    if (sdir / "scans" / d["scan_id"] / "derived/landmarks.json").exists():
+                        ready[d["scan_id"]] = d.get("label") or "A"
+            if "A" not in ready.values():
+                continue
+            self.use_session(sdir.name)
+            for sid_, label in ready.items():
+                self.scans[sid_] = ScanEntry(sid_, sdir / "scans" / sid_, label=label, state="ready")
+            for p in (sdir / "params").glob("*.json"):
+                try:
+                    self.last_params[p.stem] = T.DesignParams.model_validate_json(p.read_text())
+                except (ValueError, OSError):
+                    pass
+            latest: dict[tuple, dict] = {}
+            regen: Optional[str] = None
+            for d in msgs:
+                t = d.get("type")
+                if t not in Hub.SNAPSHOT_TYPES or (d.get("scan_id") and d["scan_id"] not in ready):
+                    continue
+                if t == "design.ready":
+                    key = d.get("mesh_url", "").removeprefix("/api/previews/").removesuffix(".cmesh")
+                    f = sdir / "previews" / f"{key}.cmesh"
+                    if not (T.is_safe_id(key) and f.exists()):
+                        regen = key.rsplit("_", 1)[0] if d.get("quality") != "final" else regen
+                        latest.pop((t, d.get("quality") == "final"), None)
+                        continue
+                    self.previews.put(key, f.read_bytes())
+                    regen = None if d.get("quality") != "final" else regen
+                    latest[(t, d.get("quality") == "final")] = d
+                else:
+                    latest[(t, d.get("scan_id", ""))] = d
+            comp = latest.get(("compare.result", ""))
+            ref = comp.get("from") if comp else None
+            if ref not in ready:
+                ref = [s for s, lab in ready.items() if lab == "A"][-1]
+            self.session = self.session.model_copy(update={"reference_scan_id": ref})
+            with self.hub._lock:
+                for d in sorted(latest.values(), key=lambda d: d.get("seq", 0)):
+                    self.hub._seq += 1
+                    self.hub.sent.append({**d, "seq": self.hub._seq})
+            if regen in ready:  # the splint was only in memory: build it again from the saved sliders
+                self.submit_preview(T.DesignPreviewCmd(req_id=0, scan_id=regen, quality="draft",
+                                                       params=self.last_params.get(regen, T.DesignParams())))
+            log.info("restored session %s (%d scans)", sdir.name, len(ready))
+            return True
+        return False
+
     def _run_preview(self, cmd: T.DesignPreviewCmd) -> None:
         from castless.pipeline import finalize_design, preview_design
 
@@ -611,6 +687,7 @@ class State:
             if key not in self.previews:
                 self.previews.put(key, pack_cmesh(r.mesh.vertices, r.mesh.faces, r.attrs, kind="shell",
                                                   id=did or key, req_id=cmd.req_id))
+            self._persist_preview(ctx.folder.parent.parent, key, cmd.scan_id, cmd.params)
             self.hub.send(T.DesignReadyMsg(req_id=cmd.req_id, quality=cmd.quality, design_id=did,
                                            mesh_url=f"/api/previews/{key}.cmesh", glb_url=glb, stl_url=stl,
                                            validation=r.validation, metrics=r.metrics))
