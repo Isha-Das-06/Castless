@@ -18,6 +18,8 @@ class ReplaySource(FrameSource):
         """``speed`` 1.0 = real time, 0 = as fast as possible. ``stride`` > 1 skips frames (a fast replay
         of a long recording: neighbouring frames see nearly the same thing)."""
         self.stride = max(1, int(stride))
+        self.max_lag_s = 0.25  # a timed replay this far behind schedule skips frames to catch up
+        self.skipped = 0
         self.reader = ScanReader(folder)
         m = self.reader.meta
         self.rgb_wh, self.depth_wh = tuple(m.rgb_wh), tuple(m.depth_wh)
@@ -37,7 +39,9 @@ class ReplaySource(FrameSource):
     def frames(self) -> Iterator[Frame]:
         t0 = time.perf_counter()
         first = float(self.reader.t[0]) if len(self.reader) else 0.0
-        for i in range(0, len(self.reader), self.stride):
+        n = len(self.reader)
+        self.skipped = 0
+        for i in range(0, n, self.stride):
             if self._stopped:
                 return
             if self.speed > 0:
@@ -45,6 +49,11 @@ class ReplaySource(FrameSource):
                 wait = due - (time.perf_counter() - t0)
                 if wait > 0:
                     time.sleep(wait)
+                elif -wait > self.max_lag_s and i + self.stride < n:
+                    # Fusion is falling behind (a heavy recording): skip this frame to stay on schedule.
+                    # Neighbouring frames see almost the same thing; the last frame is always kept.
+                    self.skipped += 1
+                    continue
             yield self.reader.frame(i, load_rgb=self.load_rgb)
 
     def poses(self):

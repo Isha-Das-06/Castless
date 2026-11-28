@@ -200,6 +200,18 @@ export function Viewport() {
         const print = !grow && s.design?.quality === "final" && PRINT_STEPS.has(s.step);
         void engine.loadSplint(meshUrl, { grow, print });
       }
+      // On Rescan the arm is drawn in the first scan's frame; the regenerated splint is built in the
+      // rescan's own frame, so carry it across (T_new_to_ref) or it floats off the arm.
+      const so = engine.splint.object;
+      so.matrixAutoUpdate = false;
+      const carry = s.step === "rescan" && s.compare && s.scanB && s.design?.mesh_url?.includes(s.scanB);
+      if (carry) {
+        so.matrix.set(...(s.compare!.T_new_to_ref.flat() as [number, number, number, number, number, number,
+          number, number, number, number, number, number, number, number, number, number]));
+      } else {
+        so.matrix.identity();
+      }
+      so.matrixWorldNeedsUpdate = true;
       const comfortView = s.comfort && (s.step === "fit" || s.step === "design");
       if (comfortView) engine.setVisible({ splint: false, arm: true });
       const heatOn = s.heatmap && (s.step === "fit" || s.step === "splint");
